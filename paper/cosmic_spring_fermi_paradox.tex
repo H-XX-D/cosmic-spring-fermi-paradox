@@ -1,0 +1,152 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{cite}
+\usepackage{geometry}
+\geometry{margin=2.2cm}
+\usepackage{hyperref}
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue,
+    citecolor=blue,
+    urlcolor=blue
+}
+
+\title{\textbf{The Cosmic Spring Tested Against Empirical Milky Way Chrono-Chemistries: Early LGRB Suppression, Solar-Annulus Enrichment, and Launch Penalties}}
+
+\author{
+  \textbf{Todd Hendrixx}\\
+  \small Independent Researcher\\
+  \small \texttt{contact@toddhendrixx.com}
+}
+
+\date{December 2026}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+The Cosmic Spring hypothesis proposes that galactic chemical evolution, early Long Gamma-Ray Burst (LGRB) sterilization, multi-Gyr biological maturation, and planetary launch/metallurgical traps jointly explain the Fermi--Hart--Tipler Great Silence. Here we confront the hypothesis directly with two empirical solar-neighborhood stellar age--metallicity catalogs: $N = 59{,}155$ clean MSTO/SGB stars in the solar annulus ($6.5 \le R_{\mathrm{Gal}} \le 9.5\text{ kpc}$, $|Z_{\mathrm{Gal}}| \le 1.5\text{ kpc}$) from APOGEE DR17 + Gaia EDR3 StarHorse (Queiroz et al.\ 2023) and $N = 13{,}919$ stars from the Geneva--Copenhagen Survey (Casagrande et al.\ 2011). Both catalogs falsify the strong ``sterile first 8~Gyr'' assumption produced by naive synthetic enrichment curves: in the Milky Way solar annulus, $>80\%\text{--}93\%$ of stars already exceeded $Z_{\mathrm{crit}} = 0.38\,Z_\odot$ by $t_b = 2\text{--}3\text{ Gyr}$. Consequently, the Cosmic Noon ($t \approx 3.5\text{ Gyr}$) LGRB hazard boost over today is $12\times\text{--}18\times$ rather than $>200\times$. When calibrated to Piran \& Jimenez (2014) ($50\%$ survival over the past $5\text{ Gyr}$) under a Madau--Dickinson cosmic star formation history (SFH) and a $\mu_{\mathrm{bio}} = 4.0\text{ Gyr}$ log-normal biological delay, early survival is still reduced by $\sim 5\times$ ($P_{\mathrm{surv}} = 0.096$ for $t_b = 2 \to 6\text{ Gyr}$ vs.\ $0.558$ for Earth), shifting the emergence peak from $8.03\text{ Gyr}$ (zero LGRB) to $9.83\text{ Gyr}$ ($12.08\text{ Gyr}$ in GCS), with $10\%$ onset at $t_{10} = 3.84\text{--}4.29\text{ Gyr}$ and $54\%\text{--}57\%$ of $0\text{--}25\text{ Gyr}$ cumulative emergence already completed. Under a slower-declining Milky Way disk SFH ($\tau_{\mathrm{dep}} = 15\text{ Gyr}$), cumulative emergence today drops to $29.1\%$ with a future peak at $17.27\text{ Gyr}$. Combined with multi-stage chemical LEO payload penalties ($35:1$ GLOW-to-payload on KOI-87 vs.\ $11:1$ on Earth; SSTO impossible), the empirical Cosmic Spring survives as a moderate soft filter rather than an absolute pre-8~Gyr prohibition.
+\end{abstract}
+
+\vspace{0.4cm}
+\noindent\textbf{Keywords:} Astrobiology -- Galactic Chemical Evolution -- Fermi Paradox -- APOGEE DR17 -- Gaia EDR3 -- Exoplanets
+
+\section{Introduction}
+\label{sec:intro}
+
+Classical formulations of the Fermi paradox~\cite{fermi1950,hart1975,tipler1980} assume that habitable terrestrial environments existed uniformly across cosmic history, implying billions of years for older civilizations to saturate the Milky Way~\cite{jones1976,newman1981,cirkovic2009}. Time-dependent astrobiological models counter that cosmic star formation~\cite{madau2014}, metallicity buildup~\cite{lineweaver2004,snaith2015}, high-energy transients~\cite{piran2014}, biological maturation delays~\cite{carter1983,kipping2020}, and planetary escape constraints dynamically suppress early emergence.
+
+A rigorous test requires replacing hand-drawn metallicity curves with observed stellar age--metallicity distributions. In this study, we separate what real APOGEE DR17 + Gaia EDR3 and Geneva--Copenhagen Survey (GCS) catalogs confirm from what they refute, enforce strict birth-time causality in the emergence convolution, and compute multi-stage orbital launch penalties for catalogued super-Earths.
+
+\section{Empirical Solar-Annulus Age--Metallicity Data}
+\label{sec:metallicity}
+
+We retrieve two independent VizieR stellar catalogs:
+\begin{enumerate}
+    \item \textbf{Queiroz et al.\ (2023) APOGEE DR17 + Gaia EDR3 StarHorse} (\texttt{J/A+A/673/A155/apogee17})~\cite{queiroz2023}: Selecting unflagged stars (\texttt{OutputFlag == ""}) with $0 < \mathrm{Age50} \le 13.8\text{ Gyr}$ and half-width uncertainty $\frac{1}{2}(\mathrm{Age84}-\mathrm{Age16}) \le 2.0\text{ Gyr}$ yields $59{,}544$ MSTO/SGB stars, of which $N = 59{,}155$ lie in the solar annulus ($6.5 \le R_{\mathrm{Gal}} \le 9.5\text{ kpc}$, $|Z_{\mathrm{Gal}}| \le 1.5\text{ kpc}$ for $R_\odot = 8.2\text{ kpc}$).
+    \item \textbf{Casagrande et al.\ (2011) Geneva--Copenhagen Survey} (\texttt{J/A+A/530/A138/catalog})~\cite{casagrande2011}: Selecting $0 < \mathrm{ageMLP} \le 13.8\text{ Gyr}$ yields $N = 13{,}919$ solar-neighborhood FGK stars.
+\end{enumerate}
+
+For each $1\text{ Gyr}$ birth-epoch bin $t_b = 13.80 - \mathrm{Age}$, Table~\ref{tab:empirical_z} and Figure~\ref{fig:cosmic_timeline} report the empirical 16th/50th/84th percentiles of metallicity and the exact population-averaged core-formation fraction~\cite{buchhave2012,buchhave2014}:
+\begin{equation}
+\langle f_{\mathrm{rocky}} \rangle_{\mathrm{bin}} = \frac{1}{N_{\mathrm{bin}}} \sum_{i \in \mathrm{bin}} \frac{1}{1 + \exp\left[-15\left(10^{\mathrm{Met}_i} - 0.38\right)\right]}.
+\label{eq:f_rocky}
+\end{equation}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.90\textwidth]{fig1_cosmic_timeline.pdf}
+\caption{Empirical solar-annulus enrichment from APOGEE DR17 + Gaia EDR3 ($N = 59{,}155$, blue median with $16$th--$84$th percentile scatter) and Casagrande+2011 GCS ($N = 13{,}919$, cyan dashed) versus an earlier synthetic toy curve (gray dotted). Real catalogs cross $Z_{\mathrm{crit}} = 0.38\,Z_\odot$ far earlier ($t_b \lesssim 2\text{ Gyr}$), reducing the real-$Z$ Cosmic Noon LGRB boost (red dash-dot) from $226\times$ to $18.0\times$.}
+\label{fig:cosmic_timeline}
+\end{figure}
+
+\input{table_empirical_metallicity.tex}
+
+\textbf{Empirical result:} Both surveys show rapid early enrichment in the solar annulus. By $t_b \in [2, 3)\text{ Gyr}$, $93.2\%$ of APOGEE+Gaia stars ($81.5\%$ in GCS) already satisfy $Z \ge 0.38\,Z_\odot$, rising above $91\%\text{--}95\%$ by $t_b = 4\text{--}5\text{ Gyr}$ (consistent with known ancient rocky systems like Kepler-444~\cite{campante2015}). A synthetic curve placing $Z < 0.38\,Z_\odot$ until $t \sim 5.7\text{ Gyr}$ does not match solar-neighborhood disk data. (As a caveat, StarHorse MSTO/SGB target selection underweights very metal-poor halo giants, though the volume-limited GCS shows the same rapid disk enrichment.)
+
+\section{LGRB Sterilization and Causal Emergence Convolution}
+\label{sec:convolution}
+
+Following Madau \& Dickinson~\cite{madau2014}, the cosmic SFR $\psi(1+z) = 0.015 (1+z)^{2.7}/[1 + ((1+z)/2.9)^{5.6}]$ peaks at $z \approx 1.87$ ($t \approx 3.49\text{ Gyr}$) and is evaluated smoothly for future expansion ($a > 1$, $1+z = a^{-1}$) in flat $\Lambda$CDM ($\Omega_m = 0.315, \Omega_\Lambda = 0.685, H_0 = 67.4\text{ km\,s}^{-1}\text{ Mpc}^{-1}$). We also test a slower-declining Milky Way disk SFH ($\tau_{\mathrm{dep}} = 15\text{ Gyr}$ for $t > 8.5\text{ Gyr}$, motivated by Snaith et al.~\cite{snaith2015}).
+
+We model the LGRB hazard using the empirical median metallicity $Z_{50}(t)$:
+\begin{equation}
+\Gamma_{\mathrm{LGRB}}(t) = \lambda_{\mathrm{PJ}} \, \frac{\psi(t)}{0.015} \left( \frac{0.35}{\max[Z_{50}(t)/Z_\odot, 0.05]} \right)^{1.5},
+\label{eq:lgrb}
+\end{equation}
+calibrating $\lambda_{\mathrm{PJ}}$ directly to Piran \& Jimenez~\cite{piran2014} so solar-neighborhood survival over the past $5\text{ Gyr}$ ($8.8 \to 13.80\text{ Gyr}$) equals $50\%$. With empirical $Z_{50}(t)$, the Cosmic Noon ($t = 3.5\text{ Gyr}$) hazard ratio over today is **$18.0\times$** in APOGEE+Gaia ($12.2\times$ in GCS), down by an order of magnitude from the $226\times$ value implied by a synthetic low-$Z$ curve. Nevertheless, cumulative Cosmic Noon exposure still reduces $4\text{-Gyr}$ survival at $t_b = 2 \to 6\text{ Gyr}$ to $P_{\mathrm{surv}} = 0.096$ versus $0.558$ for Earth ($t_b = 9.2 \to 13.2\text{ Gyr}$)—a $\sim 5.8\times$ early suppression (for continuous surface/photic biospheres; deep-ocean/subsurface microbial life remains harder to sterilize via ozone collapse~\cite{thomas2005}).
+
+Using strictly causal birth-time quantities and a log-normal biological delay $\mathcal{K}_{\mathrm{bio}}(\Delta t)$ ($\Delta t > 1\text{ Gyr}$, $\mu_{\mathrm{bio}} = 4.0\text{ Gyr}$, $\sigma_{\mathrm{bio}} = 0.35$)~\cite{carter1983,kipping2020}:
+\begin{equation}
+\dot{\mathcal{N}}_{\mathrm{sap}}(t) = \int_0^t dt_b \, \psi_{\mathrm{SFH}}(t_b) \cdot \langle f_{\mathrm{rocky}} \rangle(t_b) \cdot \mathcal{P}_{\mathrm{surv}}(t_b, t) \cdot \mathcal{K}_{\mathrm{bio}}(t - t_b).
+\label{eq:convolution}
+\end{equation}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.98\textwidth]{fig2_emergence_density.pdf}
+\caption{\textbf{Left:} Normalized instantaneous emergence rate $\dot{\mathcal{N}}_{\mathrm{sap}}(t)$. \textbf{Right:} Cumulative fraction emerged over $0 \le t \le 25\text{ Gyr}$. Replacing the synthetic toy $Z(t)$ (gray dotted) with real APOGEE+Gaia (black solid) or GCS (cyan dashed) shifts the $10\%$ onset back to $t_{10} = 3.84\text{--}4.29\text{ Gyr}$ and puts the MD14 peak prior to today ($9.83\text{--}12.08\text{ Gyr}$). Only under a slower-declining Milky Way disk SFH (blue dash-dot) does the peak remain in the future ($17.27\text{ Gyr}$, $29.1\%$ cumulative today).}
+\label{fig:emergence}
+\end{figure}
+
+\input{table_model_comparison.tex}
+
+As shown in Table~\ref{tab:model_comp} and Figure~\ref{fig:emergence}:
+\begin{enumerate}
+    \item \textbf{Falsification of the pre-8~Gyr hard cutoff:} Under Madau--Dickinson SFH + real APOGEE+Gaia (or GCS) data, $t_{10} = 3.84\text{ Gyr}$ ($4.29\text{ Gyr}$ GCS), the peak occurs at $9.83\text{ Gyr}$ ($12.08\text{ Gyr}$ GCS), and $57.4\%$ ($54.2\%$ GCS) of the $0\text{--}25\text{ Gyr}$ cumulative integral has already occurred.
+    \item \textbf{SFH sensitivity:} Under the slower-declining Milky Way disk SFH, cumulative emergence through $25\text{ Gyr}$ is $29.1\%$ today ($t_{\mathrm{peak}} = 17.27\text{ Gyr}$), though $t_{10} = 4.54\text{ Gyr}$ still shows nonzero early-disk emergence.
+\end{enumerate}
+
+\section{Planetary Launch, Thermal, and Oxidation Filters}
+\label{sec:traps}
+
+\input{table_exoplanet_traps.tex}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.88\textwidth]{fig3_rocket_trap.pdf}
+\caption{Chemical LEO payload mass fraction vs.\ $\Delta v_{\mathrm{LEO}} = v_{\mathrm{orb}} + 1.5\sqrt{g/g_\oplus}\text{ km/s}$ for hydrolox ($I_{\mathrm{sp}} = 450\text{ s}$, $\epsilon_s = 0.08$). SSTO cuts off at $11.14\text{ km/s}$, while 3-stage rockets suffer a $3\times$--$10\times$ payload drop on super-Earths.}
+\label{fig:rocket_trap}
+\end{figure}
+
+For $N$ equal chemical stages with inert structural fraction $\epsilon_s = 0.08$ and hydrolox $v_e = 4.413\text{ km/s}$ ($I_{\mathrm{sp}} = 450\text{ s}$), the exact payload fraction to $\Delta v_{\mathrm{LEO}} = v_{\mathrm{orb}} + 1.5\sqrt{g/g_\oplus}$ is
+\begin{equation}
+\frac{m_{\mathrm{pay}}}{m_0} = \left[\frac{1 - \epsilon_s e^{\Delta v_{\mathrm{LEO}}/(N v_e)}}{e^{\Delta v_{\mathrm{LEO}}/(N v_e)}(1 - \epsilon_s)}\right]^N.
+\end{equation}
+Single-stage-to-orbit fails mathematically above $11.14\text{ km/s}$ (excluding Kepler-452b and KOI-87). Three-stage chemical launchers remain physically possible, but drop from $8.93\%$ payload ($11:1$ GLOW-to-payload) on Earth to $2.88\%$ ($35:1$) on KOI-87 and $0.87\%$ ($115:1$) on Kepler-22b (a probable volatile sub-Neptune~\cite{fressin2013}; Table~\ref{tab:exoplanet_traps}, Figure~\ref{fig:rocket_trap}). Combined with aquatic heat-capacity barriers on ocean worlds ($c_{p,\mathrm{H_2O}}/c_{p,\mathrm{air}} = 4.16\times$)~\cite{madhusudhan2021} and the $[16\%, 25\%]$ atmospheric $\mathrm{O}_2$ fire window~\cite{belcher2010}, these represent multiplicative per-planet penalties whose true galaxy-wide demographic weight awaits de-biased rocky-exoplanet surveys.
+
+\section{Conclusions}
+\label{sec:conclusion}
+
+Confronting Cosmic Spring with $73{,}074$ real solar-neighborhood stars ($59{,}155$ APOGEE DR17 + Gaia EDR3; $13{,}919$ GCS) narrows the hypothesis cleanly: rapid early Milky Way disk enrichment rules out a metallicity-driven ``sterile first 8~Gyr,'' while Piran \& Jimenez-calibrated LGRB hazards still impose a $\sim 5\times$ early survival penalty and shift the emergence wave several gigayears later ($+1.8\text{ Gyr}$ peak shift under MD14). Whether humanity lies before or past the peak of technological emergence turns primarily on the Milky Way's late-time star formation decline and K/M-dwarf habitability~\cite{shields2016}, alongside demographic rates of super-Earths and ocean worlds.
+
+\begin{thebibliography}{99}
+\bibitem{fermi1950} E.~Fermi, \emph{Where is everybody?}, LAMS-1039 (1950).
+\bibitem{hart1975} M.~H.~Hart, Q.\ J.\ R.\ Astron.\ Soc.\ \textbf{16}, 128 (1975).
+\bibitem{tipler1980} F.~J.~Tipler, Q.\ J.\ R.\ Astron.\ Soc.\ \textbf{21}, 267 (1980).
+\bibitem{jones1976} E.~M.~Jones, Icarus \textbf{28}, 421 (1976).
+\bibitem{newman1981} W.~I.~Newman and C.~Sagan, Icarus \textbf{46}, 293 (1981).
+\bibitem{cirkovic2009} M.~M.~{\'C}irkovi{\'c}, Serb.\ Astron.\ J.\ \textbf{178}, 1 (2009).
+\bibitem{madau2014} P.~Madau and M.~Dickinson, Annu.\ Rev.\ Astron.\ Astrophys.\ \textbf{52}, 415 (2014).
+\bibitem{lineweaver2004} C.~H.~Lineweaver, Y.~Fenner, and B.~K.~Gibson, Science \textbf{303}, 59 (2004).
+\bibitem{snaith2015} O.~N.~Snaith et al., Astron.\ Astrophys.\ \textbf{578}, A87 (2015).
+\bibitem{piran2014} T.~Piran and R.~Jimenez, Phys.\ Rev.\ Lett.\ \textbf{113}, 231102 (2014).
+\bibitem{carter1983} B.~Carter, Philos.\ Trans.\ R.\ Soc.\ Lond.\ A \textbf{310}, 347 (1983).
+\bibitem{kipping2020} D.~Kipping et al., Proc.\ Natl.\ Acad.\ Sci.\ USA \textbf{117}, 11945 (2020).
+\bibitem{queiroz2023} A.~B.~A.~Queiroz et al., Astron.\ Astrophys.\ \textbf{673}, A155 (2023), VizieR \texttt{J/A+A/673/A155}.
+\bibitem{casagrande2011} L.~Casagrande et al., Astron.\ Astrophys.\ \textbf{530}, A138 (2011), VizieR \texttt{J/A+A/530/A138}.
+\bibitem{buchhave2012} L.~A.~Buchhave et al., Nature \textbf{486}, 375 (2012).
+\bibitem{buchhave2014} L.~A.~Buchhave et al., Nature \textbf{509}, 593 (2014).
+\bibitem{campante2015} T.~L.~Campante et al., Astrophys.\ J.\ \textbf{799}, 170 (2015).
+\bibitem{thomas2005} B.~C.~Thomas et al., Astrophys.\ J.\ \textbf{634}, L153 (2005).
+\bibitem{fressin2013} F.~Fressin et al., Astrophys.\ J.\ \textbf{766}, 81 (2013).
+\bibitem{madhusudhan2021} N.~Madhusudhan et al., Astrophys.\ J.\ \textbf{918}, 1 (2021).
+\bibitem{belcher2010} C.~M.~Belcher et al., Science \textbf{329}, 1450 (2010).
+\bibitem{shields2016} A.~L.~Shields, S.~Ballard, and J.~A.~Johnson, Phys.\ Rep.\ \textbf{663}, 1 (2016).
+\end{thebibliography}
+
+\end{document}
