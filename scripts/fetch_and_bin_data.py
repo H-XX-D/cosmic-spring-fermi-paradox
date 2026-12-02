@@ -22,6 +22,8 @@ import hashlib
 import json
 import math
 import os
+import re
+import tarfile
 import urllib.parse
 import urllib.request
 import numpy as np
@@ -486,6 +488,75 @@ def parse_apogee_astronn_radial(fits_path: str) -> dict:
     }
 
 
+HSU2019_URL = "https://arxiv.org/e-print/1902.01417"
+
+
+def parse_hsu2019_fgk(tar_path: str) -> dict:
+    """Parse Hsu et al. (2019, AJ 158, 109) Table 1 FGK completeness-corrected occurrence rates."""
+    with tarfile.open(tar_path, mode="r:gz") as tf:
+        tex = tf.extractfile("DR25_Rates_Paper_Rev3_Clean.tex").read().decode("utf-8", "ignore")
+    m = re.search(r"\\begin\{deluxetable\*\}\{rrrr\}.*?\\label\{tab:occ_rates\}.*?\\end\{deluxetable\*\}", tex, re.S)
+    if not m:
+        raise RuntimeError("Could not locate Hsu+2019 tab:occ_rates in LaTeX source")
+
+    rows = []
+    for line in m.group(0).splitlines():
+        clean = re.sub(r"\\phn\s*", "", line).replace("$", "").strip()
+        if "&" not in clean or not clean[0].isdigit():
+            continue
+        parts = [p.strip().rstrip("\\") for p in clean.split("&")]
+        if len(parts) < 3 or "-" not in parts[0] or "-" not in parts[1]:
+            continue
+        plo, phi = map(float, parts[0].split("-"))
+        rlo, rhi = map(float, parts[1].split("-"))
+        val_str = parts[2]
+        if val_str.startswith("<"):
+            is_ul = True
+            rate = float(re.sub(r"\\times10\^\{([^}]+)\}", r"e\1", val_str[1:]))
+        else:
+            is_ul = False
+            val_clean = re.sub(r"\^\{[^}]+\}_\{[^}]+\}", "", val_str)
+            rate = float(re.sub(r"\\times10\^\{([^}]+)\}", r"e\1", val_clean))
+        rows.append((plo, phi, rlo, rhi, rate, is_ul))
+
+    earth_dv = 11186.0 / math.sqrt(2.0) + 1500.0
+    earth_pay3 = _stage_payload(earth_dv, 3)
+
+    def _eval_window(plo_min: float, phi_max: float, rmin: float, rmax: float, pure_rocky: bool) -> dict:
+        sub = [x for x in rows if x[0] >= plo_min and x[1] <= phi_max and x[2] >= rmin and x[3] <= rmax]
+        tot_rate = sum(0.0 if x[5] else x[4] for x in sub)
+        w_ssto, w_e3, w_3p = 0.0, 0.0, 0.0
+        for _, _, rlo, rhi, rate, is_ul in sub:
+            if is_ul or rate <= 0.0:
+                continue
+            rs = np.linspace(rlo, rhi, 25)
+            masses = np.where(pure_rocky | (rs <= 1.6), 0.90 * (rs ** 3.45), 1.74 * (rs ** 1.58))
+            dvs = (11186.0 * np.sqrt(masses / rs)) / math.sqrt(2.0) + 1500.0 * np.sqrt(masses / (rs ** 2))
+            p1s = np.array([_stage_payload(float(dv), 1) for dv in dvs])
+            p3s = np.array([_stage_payload(float(dv), 3) for dv in dvs])
+            w_ssto += rate * float(np.mean(p1s == 0.0))
+            w_e3 += rate * float(np.mean(p3s < earth_pay3))
+            w_3p += rate * float(np.mean(p3s < 0.03))
+        return {
+            "occ_per_fgk_star": round(tot_rate, 4),
+            "frac_ssto_impossible": round(w_ssto / tot_rate, 4),
+            "frac_below_earth_pay3": round(w_e3 / tot_rate, 4),
+            "frac_below_3pct_pay3": round(w_3p / tot_rate, 4),
+        }
+
+    return {
+        "source": "Hsu et al. (2019), AJ 158, 109, Table 1 (Combined Detection & Vetting Efficiency, FGK hosts)",
+        "url": HSU2019_URL,
+        "raw_tar_sha256": sha256_file(tar_path),
+        "regimes": {
+            "fgk_1_16d_small_0p5_2p5": _eval_window(1.0, 16.0, 0.50, 2.50, False),
+            "fgk_1_16d_rocky_0p5_1p5": _eval_window(1.0, 16.0, 0.50, 1.50, True),
+            "fgk_0p5_64d_small_0p75_2p5": _eval_window(0.5, 64.0, 0.75, 2.50, False),
+            "fgk_0p5_64d_rocky_0p75_1p5": _eval_window(0.5, 64.0, 0.75, 1.50, True),
+        },
+    }
+
+
 def main() -> int:
     repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     data_dir = os.path.join(repo_root, "data")
@@ -493,15 +564,17 @@ def main() -> int:
 
     ap = argparse.ArgumentParser()
     ap.add_argument("--raw-dir", required=True, help="Directory holding raw downloaded catalog files")
-    ap.add_argument("--download", action="store_true", help="Download missing catalogs from VizieR / NASA IPAC / SDSS")
+    ap.add_argument("--download", action="store_true", help="Download missing catalogs from VizieR / NASA IPAC / SDSS / arXiv")
     ap.add_argument("--only-exoplanets", action="store_true", help="Process only NASA Exoplanet Archive CSV")
     ap.add_argument("--only-kepler-radial", action="store_true", help="Process Kepler DR25 KOIs and APOGEE astroNN radial FITS")
+    ap.add_argument("--only-hsu", action="store_true", help="Process only Hsu+2019 FGK occurrence table")
     args = ap.parse_args()
     os.makedirs(args.raw_dir, exist_ok=True)
 
-    run_stellar = not args.only_exoplanets and not args.only_kepler_radial
-    run_exo = not args.only_kepler_radial
-    run_kr = args.only_kepler_radial or (not args.only_exoplanets)
+    run_stellar = not (args.only_exoplanets or args.only_kepler_radial or args.only_hsu)
+    run_exo = args.only_exoplanets or run_stellar
+    run_kr = args.only_kepler_radial or run_stellar
+    run_hsu = args.only_hsu or run_stellar
 
     if run_stellar:
         apogee_tsv = os.path.join(args.raw_dir, "apogee17_starhorse_ages.tsv")
@@ -550,6 +623,17 @@ def main() -> int:
         print(
             f"Wrote Kepler DR25 (N_p100={kep_out['period_cuts']['p_le_100d']['small_r_le_2p5_bimodal']['n']}) "
             f"and APOGEE astroNN Radial (N={rad_out['n_clean_total']}, {len(rad_out['radial_zones'])} zones)"
+        )
+    if run_hsu:
+        hsu_tar = os.path.join(args.raw_dir, "hsu2019_1902_01417.tar.gz")
+        if args.download and not os.path.exists(hsu_tar):
+            download(HSU2019_URL, hsu_tar)
+        hsu_out = parse_hsu2019_fgk(hsu_tar)
+        with open(os.path.join(data_dir, "hsu2019_fgk_launch_stats.json"), "w", encoding="utf-8") as f:
+            json.dump(hsu_out, f, indent=2)
+        print(
+            f"Wrote Hsu+2019 FGK Completeness (0.75-2.5<=64d SSTO_imp="
+            f"{hsu_out['regimes']['fgk_0p5_64d_small_0p75_2p5']['frac_ssto_impossible']*100:.1f}%)"
         )
     return 0
 

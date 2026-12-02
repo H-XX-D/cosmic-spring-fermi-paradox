@@ -1,0 +1,31 @@
+{
+  "source": "Hsu et al. (2019), AJ 158, 109, Table 1 (Combined Detection & Vetting Efficiency, FGK hosts)",
+  "url": "https://arxiv.org/e-print/1902.01417",
+  "raw_tar_sha256": "6a07f283e8e6119c12254ef46742471eb2962ca3a91745368d511f66d71be894",
+  "regimes": {
+    "fgk_1_16d_small_0p5_2p5": {
+      "occ_per_fgk_star": 0.5179,
+      "frac_ssto_impossible": 0.349,
+      "frac_below_earth_pay3": 0.4246,
+      "frac_below_3pct_pay3": 0.2485
+    },
+    "fgk_1_16d_rocky_0p5_1p5": {
+      "occ_per_fgk_star": 0.413,
+      "frac_ssto_impossible": 0.1837,
+      "frac_below_earth_pay3": 0.2784,
+      "frac_below_3pct_pay3": 0.0576
+    },
+    "fgk_0p5_64d_small_0p75_2p5": {
+      "occ_per_fgk_star": 0.7656,
+      "frac_ssto_impossible": 0.5283,
+      "frac_below_earth_pay3": 0.6594,
+      "frac_below_3pct_pay3": 0.4104
+    },
+    "fgk_0p5_64d_rocky_0p75_1p5": {
+      "occ_per_fgk_star": 0.4881,
+      "frac_ssto_impossible": 0.2601,
+      "frac_below_earth_pay3": 0.4658,
+      "frac_below_3pct_pay3": 0.0751
+    }
+  }
+}

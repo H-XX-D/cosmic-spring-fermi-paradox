@@ -204,6 +204,25 @@ def run_checks() -> bool:
     )
     passes += 1
 
+    # 12. Hsu+2019 Full MES FGK Completeness, 1/r^2 EIRP Scaling & 60-Gyr Horizon Audit
+    total += 1
+    hsu = csm.load_hsu2019_fgk()
+    fgk_64_s = hsu["regimes"]["fgk_0p5_64d_small_0p75_2p5"]
+    fgk_64_r = hsu["regimes"]["fgk_0p5_64d_rocky_0p75_1p5"]
+    assert 0.50 < fgk_64_s["frac_ssto_impossible"] < 0.60
+    assert 0.20 < fgk_64_r["frac_ssto_impossible"] < 0.35
+    eb = csm.earth_baseline()
+    assert math.isclose(eb["three_stage_leo_pay_frac"], 0.089336, rel_tol=1e-4)
+    vh = seti["volume_horizons"]
+    assert math.isclose(vh[-1]["eirp_floor_w"] / vh[0]["eirp_floor_w"], 1.0e4, rel_tol=1e-9)
+    ha = csm.horizon_truncation_audit()
+    assert ha[1]["mw_disk_cum_today"] < ha[0]["mw_disk_cum_today"] and ha[1]["mw_disk_cum_today"] < 0.32
+    print(
+        f"  [ok] [HSU+2019 & HORIZON] FGK<=64d MES-corr SSTO imp: small={fgk_64_s['frac_ssto_impossible']*100:.1f}%, "
+        f"rocky={fgk_64_r['frac_ssto_impossible']*100:.1f}%; MW 60Gyr cum={ha[1]['mw_disk_cum_today']*100:.1f}%: PASS"
+    )
+    passes += 1
+
     print("=" * 80)
     print(f"TOTAL CHECKS: {passes} / {total} PASSED")
     print("=" * 80)

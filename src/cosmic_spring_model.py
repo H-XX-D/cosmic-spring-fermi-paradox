@@ -67,13 +67,21 @@ def load_apogee_astronn_radial() -> dict:
         return json.load(f)
 
 
+def load_hsu2019_fgk() -> dict:
+    """Load Hsu et al. (2019) full MES+vetting-corrected FGK Kepler occurrence stats."""
+    path = os.path.join(DATA_DIR, "hsu2019_fgk_launch_stats.json")
+    with open(path, "r", encoding="utf-8") as f:
+        return json.load(f)
+
+
 def seti_upper_bound_limits() -> dict:
     """Empirical 95% Poisson non-detection bounds from Breakthrough Listen & thin-disk geometry.
 
     Targeted local bounds (Enriquez et al. 2017; Price et al. 2020) strictly constrain
     per-star prevalence f_95 = -ln(0.05) / N_obs of continuous near-isotropic beacons above
-    the EIRP floor within ~50 pc. Volume-horizon bounds invert Grimaldi (2017) thin-disk
-    shell coverage N_det = N_dot * L * geom_frac <= -ln(0.05).
+    the EIRP floor within ~50 pc (163 ly). Volume-horizon bounds invert Grimaldi (2017)
+    thin-disk shell coverage N_det = N_dot * E[L_eff] * geom_frac <= -ln(0.05), reporting the
+    1/r^2-scaled EIRP_min(R_det) relative to Price+2020's 2e12 W @ 163 ly benchmark.
     """
     targeted = []
     for s in (
@@ -86,12 +94,25 @@ def seti_upper_bound_limits() -> dict:
     for r_det in (500.0, 1000.0, 5000.0, 15000.0, 50000.0):
         g = grimaldi_galactic_coverage(1.0, 1.0, r_det)
         max_ndot_L = -math.log(0.05) / g["geom_frac"]
+        eirp_scaled = 2.0e12 * ((r_det / 163.0) ** 2)
         volume_horizons.append({
             "r_det_ly": r_det,
             "geom_frac": g["geom_frac"],
+            "eirp_floor_w": eirp_scaled,
             "max_active_mw_95": max_ndot_L,
         })
     return {"targeted": targeted, "volume_horizons": volume_horizons}
+
+
+def horizon_truncation_audit() -> list[dict]:
+    """Compare cumulative emergence today across t_max = 25 Gyr vs 60 Gyr truncation."""
+    rows = []
+    for tmax, npts in ((25.0, 500), (60.0, 1200)):
+        tg = np.linspace(0.1, tmax, npts)
+        md = compute_emergence_curve(tg, z_source="apogee_gaia", sfh_mode="madau_dickinson", lgrb_survival_5gyr=0.50)
+        mw = compute_emergence_curve(tg, z_source="apogee_gaia", sfh_mode="milky_way_disk", lgrb_survival_5gyr=0.50)
+        rows.append({"t_max_gyr": tmax, "md14_cum_today": md["cum_today"], "mw_disk_cum_today": mw["cum_today"]})
+    return rows
 
 
 def biological_kernel_powerlaw(dt_gyr: float, n_steps: int = 3, tau_hab_gyr: float = 10.0) -> float:
@@ -524,6 +545,28 @@ def multistage_payload_fraction(delta_v_m_s: float, n_stages: int, eps: float = 
 def infinite_stage_payload_fraction(delta_v_m_s: float, eps: float = STAGE_INERT_FRAC, ve: float = VE_HYDROLOX_M_S) -> float:
     """Exact N -> infinity Tsiolkovsky upper bound: exp(-delta_v / ((1 - eps) * ve))."""
     return float(math.exp(-delta_v_m_s / ((1.0 - eps) * ve)))
+
+
+def earth_baseline() -> dict:
+    """Exact LEO chemical launch metrics for Earth (1.0 M_E, 1.0 R_E, 15% gravity+drag)."""
+    v_esc = 11186.0
+    v_orb = v_esc / math.sqrt(2.0)
+    dv_leo = v_orb + 1500.0
+    p1 = multistage_payload_fraction(dv_leo, 1)
+    p3 = multistage_payload_fraction(dv_leo, 3)
+    return {
+        "name": "Earth",
+        "type": "Rocky terrestrial",
+        "mass": 1.00,
+        "radius": 1.00,
+        "g_rel": 1.00,
+        "v_esc": v_esc,
+        "v_orb": v_orb,
+        "dv_leo": dv_leo,
+        "ssto_leo_pay_frac": p1,
+        "three_stage_leo_pay_frac": p3,
+        "glow_to_payload_3stg": 1.0 / p3,
+    }
 
 
 def compute_exoplanet_catalog() -> list[dict]:
