@@ -6,26 +6,34 @@
     "fgk_1_16d_small_0p5_2p5": {
       "occ_per_fgk_star": 0.5179,
       "frac_ssto_impossible": 0.349,
+      "frac_ssto_impossible_smooth_blend": 0.349,
       "frac_below_earth_pay3": 0.4246,
-      "frac_below_3pct_pay3": 0.2485
+      "frac_below_3pct_pay3": 0.2485,
+      "frac_two_sided_rocky_ssto_goldilocks": 0.2211
     },
     "fgk_1_16d_rocky_0p5_1p5": {
       "occ_per_fgk_star": 0.413,
       "frac_ssto_impossible": 0.1837,
+      "frac_ssto_impossible_smooth_blend": 0.1837,
       "frac_below_earth_pay3": 0.2784,
-      "frac_below_3pct_pay3": 0.0576
+      "frac_below_3pct_pay3": 0.0576,
+      "frac_two_sided_rocky_ssto_goldilocks": 0.2773
     },
     "fgk_0p5_64d_small_0p75_2p5": {
       "occ_per_fgk_star": 0.7656,
       "frac_ssto_impossible": 0.5283,
+      "frac_ssto_impossible_smooth_blend": 0.5283,
       "frac_below_earth_pay3": 0.6594,
-      "frac_below_3pct_pay3": 0.4104
+      "frac_below_3pct_pay3": 0.4104,
+      "frac_two_sided_rocky_ssto_goldilocks": 0.3638
     },
     "fgk_0p5_64d_rocky_0p75_1p5": {
       "occ_per_fgk_star": 0.4881,
       "frac_ssto_impossible": 0.2601,
+      "frac_ssto_impossible_smooth_blend": 0.2601,
       "frac_below_earth_pay3": 0.4658,
-      "frac_below_3pct_pay3": 0.0751
+      "frac_below_3pct_pay3": 0.0751,
+      "frac_two_sided_rocky_ssto_goldilocks": 0.5707
     }
   },
   "upper_limit_brackets": {
@@ -39,10 +47,18 @@
         0.3415,
         0.6354
       ],
+      "frac_ssto_abc_full_bracket": [
+        0.2319,
+        0.7953
+      ],
       "frac_below_earth_pay3_det_only": 0.7491,
       "frac_below_earth_pay3_bracket": [
         0.4483,
         0.7738
+      ],
+      "frac_below_earth_pay3_abc_full_bracket": [
+        0.3105,
+        0.8658
       ]
     },
     "fgk_64_256d_small_0p75_2p5": {
@@ -55,10 +71,18 @@
         0.2317,
         0.8171
       ],
+      "frac_ssto_abc_full_bracket": [
+        0.1382,
+        0.9256
+      ],
       "frac_below_earth_pay3_det_only": 0.9443,
       "frac_below_earth_pay3_bracket": [
         0.3016,
         0.9564
+      ],
+      "frac_below_earth_pay3_abc_full_bracket": [
+        0.1723,
+        0.9823
       ]
     },
     "fgk_64_256d_rocky_0p75_1p5": {
@@ -71,10 +95,18 @@
         0.0389,
         0.6153
       ],
+      "frac_ssto_abc_full_bracket": [
+        0.016,
+        0.7775
+      ],
       "frac_below_earth_pay3_det_only": 0.831,
       "frac_below_earth_pay3_bracket": [
         0.1113,
         0.9084
+      ],
+      "frac_below_earth_pay3_abc_full_bracket": [
+        0.055,
+        0.947
       ]
     }
   },
@@ -90,10 +122,18 @@
           0.2266,
           0.3809
         ],
+        "frac_ssto_abc_full_bracket": [
+          0.1214,
+          0.5647
+        ],
         "frac_below_earth_pay3_det_only": 0.4462,
         "frac_below_earth_pay3_bracket": [
           0.2805,
           0.4906
+        ],
+        "frac_below_earth_pay3_abc_full_bracket": [
+          0.1529,
+          0.7088
         ]
       },
       "p_10_320d_small_0p67_2p25": {
@@ -106,10 +146,18 @@
           0.1112,
           0.5817
         ],
+        "frac_ssto_abc_full_bracket": [
+          0.0586,
+          0.7568
+        ],
         "frac_below_earth_pay3_det_only": 0.5141,
         "frac_below_earth_pay3_bracket": [
           0.1303,
           0.7653
+        ],
+        "frac_below_earth_pay3_abc_full_bracket": [
+          0.071,
+          0.8458
         ]
       },
       "p_10_320d_rocky_0p67_1p50": {
@@ -122,10 +170,18 @@
           0.0362,
           0.4426
         ],
+        "frac_ssto_abc_full_bracket": [
+          0.0225,
+          0.4987
+        ],
         "frac_below_earth_pay3_det_only": 0.2987,
         "frac_below_earth_pay3_bracket": [
           0.0569,
           0.6955
+        ],
+        "frac_below_earth_pay3_abc_full_bracket": [
+          0.0354,
+          0.7837
         ]
       },
       "p_80_320d_hz_small_0p67_2p25": {
@@ -138,9 +194,17 @@
           0.0481,
           1.0
         ],
+        "frac_ssto_abc_full_bracket": [
+          0.0179,
+          1.0
+        ],
         "frac_below_earth_pay3_det_only": 1.0,
         "frac_below_earth_pay3_bracket": [
           0.0481,
+          1.0
+        ],
+        "frac_below_earth_pay3_abc_full_bracket": [
+          0.0179,
           1.0
         ]
       }
@@ -156,10 +220,18 @@
           0.4104,
           0.5664
         ],
+        "frac_ssto_abc_full_bracket": [
+          0.3031,
+          0.7013
+        ],
         "frac_below_earth_pay3_det_only": 0.7094,
         "frac_below_earth_pay3_bracket": [
           0.5141,
           0.7094
+        ],
+        "frac_below_earth_pay3_abc_full_bracket": [
+          0.377,
+          0.8359
         ]
       },
       "p_10_320d_small_0p67_2p25": {
@@ -172,10 +244,18 @@
           0.1863,
           0.7017
         ],
+        "frac_ssto_abc_full_bracket": [
+          0.1305,
+          0.8393
+        ],
         "frac_below_earth_pay3_det_only": 0.8001,
         "frac_below_earth_pay3_bracket": [
           0.2124,
           0.8343
+        ],
+        "frac_below_earth_pay3_abc_full_bracket": [
+          0.1493,
+          0.9028
         ]
       },
       "p_10_320d_rocky_0p67_1p50": {
@@ -188,10 +268,18 @@
           0.0532,
           0.4851
         ],
+        "frac_ssto_abc_full_bracket": [
+          0.0364,
+          0.525
+        ],
         "frac_below_earth_pay3_det_only": 0.5752,
         "frac_below_earth_pay3_bracket": [
           0.0836,
           0.7624
+        ],
+        "frac_below_earth_pay3_abc_full_bracket": [
+          0.0572,
+          0.825
         ]
       },
       "p_80_320d_hz_small_0p67_2p25": {
@@ -204,9 +292,17 @@
           0.1107,
           1.0
         ],
+        "frac_ssto_abc_full_bracket": [
+          0.0718,
+          1.0
+        ],
         "frac_below_earth_pay3_det_only": 1.0,
         "frac_below_earth_pay3_bracket": [
           0.1107,
+          1.0
+        ],
+        "frac_below_earth_pay3_abc_full_bracket": [
+          0.0718,
           1.0
         ]
       }
@@ -222,10 +318,18 @@
           0.412,
           0.503
         ],
+        "frac_ssto_abc_full_bracket": [
+          0.3013,
+          0.6416
+        ],
         "frac_below_earth_pay3_det_only": 0.6019,
         "frac_below_earth_pay3_bracket": [
           0.493,
           0.6019
+        ],
+        "frac_below_earth_pay3_abc_full_bracket": [
+          0.3521,
+          0.7557
         ]
       },
       "p_10_320d_small_0p67_2p25": {
@@ -238,10 +342,18 @@
           0.2151,
           0.6084
         ],
+        "frac_ssto_abc_full_bracket": [
+          0.1497,
+          0.7526
+        ],
         "frac_below_earth_pay3_det_only": 0.7197,
         "frac_below_earth_pay3_bracket": [
           0.2544,
           0.7507
+        ],
+        "frac_below_earth_pay3_abc_full_bracket": [
+          0.1732,
+          0.8447
         ]
       },
       "p_10_320d_rocky_0p67_1p50": {
@@ -254,10 +366,18 @@
           0.0806,
           0.3983
         ],
+        "frac_ssto_abc_full_bracket": [
+          0.046,
+          0.4751
+        ],
         "frac_below_earth_pay3_det_only": 0.5218,
         "frac_below_earth_pay3_bracket": [
           0.1267,
           0.626
+        ],
+        "frac_below_earth_pay3_abc_full_bracket": [
+          0.0723,
+          0.7466
         ]
       },
       "p_80_320d_hz_small_0p67_2p25": {
@@ -270,10 +390,18 @@
           0.1365,
           0.814
         ],
+        "frac_ssto_abc_full_bracket": [
+          0.0835,
+          0.9185
+        ],
         "frac_below_earth_pay3_det_only": 0.9493,
         "frac_below_earth_pay3_bracket": [
           0.1592,
           0.9493
+        ],
+        "frac_below_earth_pay3_abc_full_bracket": [
+          0.095,
+          0.9778
         ]
       }
     }

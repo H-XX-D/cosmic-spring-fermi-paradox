@@ -75,24 +75,28 @@ def load_hsu2019_fgk() -> dict:
 
 
 def seti_upper_bound_limits() -> dict:
-    """Empirical 95% Poisson non-detection bounds from Breakthrough Listen & thin-disk geometry.
+    """Empirical 95% Poisson & 1/N_* limits from Breakthrough Listen & thin-disk geometry.
 
-    Targeted local bounds (Enriquez et al. 2017; Price et al. 2020) strictly constrain
-    per-star prevalence f_95 = -ln(0.05) / N_obs of continuous near-isotropic beacons above
-    the EIRP floor within ~50 pc (163 ly). Volume-horizon bounds invert Grimaldi (2017)
-    thin-disk shell coverage N_det = N_dot * E[L_eff] * geom_frac <= -ln(0.05), reporting the
-    1/r^2-scaled EIRP_min(R_det) relative to Price+2020's 2e12 W @ 163 ly benchmark.
+    Targeted local bounds (Enriquez et al. 2017; Price et al. 2020) constrain narrowband CW
+    transmitters via f_95 = -ln(0.05) / N_obs. Extended Gaia DR2 bycatch counts come verbatim
+    from Wlodarczyk-Sroka, Garrett & Siemion (2020, MNRAS 498, 5720; arXiv:2006.09756):
+      - 50 pc: N_* = 1,513 (+9/-7) at EIRP >= 1e13 W (1/N_* < 0.0660%; 95% Poisson < 0.198%)
+      - 200 pc MS: N_* = 1,931 at >= 2.5e14 W (all-class published 1/N_* < 0.039%)
+      - 1 kpc MS: N_* = 19,011 at >= 7.2e15 W (1/N_* < 0.005%; ISS caveat > few hundred pc)
+      - 10 kpc GBT shell: N_* = 249,734 at >= 1e17 W (Table 2); full Gaia sample N_* = 288,315
+        at >= 7.1e17 W (published 1/N_* ~ 0.0003%; 95% Poisson < 0.00104%, subject to ISS).
     """
     targeted = []
     for s in (
-        {"label": "Enriquez+2017 (GBT 1.1-1.9 GHz)", "n_obs": 692, "eirp_w": 1.0e13, "r_sample_ly": 163.0},
-        {"label": "Price+2020 (GBT+Parkes 1.10-3.45 GHz)", "n_obs": 1327, "eirp_w": 2.0e12, "r_sample_ly": 163.0},
-        {"label": "Wlodarczyk-Sroka+2020 (BL Gaia field 50 pc)", "n_obs": 4537, "eirp_w": 1.0e13, "r_sample_ly": 163.0, "published_pct": 0.0660},
-        {"label": "Wlodarczyk-Sroka+2020 (BL Gaia field 200 pc)", "n_obs": 7680, "eirp_w": 2.5e14, "r_sample_ly": 652.0, "published_pct": 0.039},
-        {"label": "Wlodarczyk-Sroka+2020 (All Gaia field stars)", "n_obs": 288315, "eirp_w": 1.0e17, "r_sample_ly": 32600.0},
+        {"label": "Enriquez+2017 (GBT 1.1-1.9 GHz, 50 pc)", "n_obs": 692, "eirp_w": 1.0e13, "r_sample_ly": 163.0},
+        {"label": "Price+2020 (GBT+Parkes 1.10-3.45 GHz, 50 pc)", "n_obs": 1327, "eirp_w": 2.0e12, "r_sample_ly": 163.0},
+        {"label": "Wlodarczyk-Sroka+2020 (BL Gaia 50 pc)", "n_obs": 1513, "eirp_w": 1.0e13, "r_sample_ly": 163.0, "published_1_over_n_pct": 0.0660},
+        {"label": "Wlodarczyk-Sroka+2020 (BL Gaia 200 pc MS)", "n_obs": 1931, "eirp_w": 2.5e14, "r_sample_ly": 652.0, "published_1_over_n_pct": 0.052},
+        {"label": "Wlodarczyk-Sroka+2020 (BL Gaia 1 kpc MS, ISS caveat)", "n_obs": 19011, "eirp_w": 7.2e15, "r_sample_ly": 3262.0, "published_1_over_n_pct": 0.005},
+        {"label": "Wlodarczyk-Sroka+2020 (BL GBT >=1e17 W shell, ISS)", "n_obs": 249734, "eirp_w": 1.0e17, "r_sample_ly": 16300.0},
+        {"label": "Wlodarczyk-Sroka+2020 (All Gaia 10 kpc, ISS caveat)", "n_obs": 288315, "eirp_w": 7.1e17, "r_sample_ly": 32616.0, "published_1_over_n_pct": 0.00035},
     ):
-        f95 = (float(s["published_pct"]) / 100.0) if "published_pct" in s else (-math.log(0.05) / float(s["n_obs"]))
-        targeted.append({**s, "f95_upper": f95})
+        targeted.append({**s, "f95_upper": -math.log(0.05) / float(s["n_obs"])})
 
     extragalactic = {
         "label": "Griffith+2015 (G-HAT WISE Type III gamma>0.85)",
@@ -133,13 +137,23 @@ def biological_kernel_powerlaw(dt_gyr: float, n_steps: int = 3, tau_hab_gyr: flo
     return (dt_gyr ** n_steps) / norm
 
 
+def _zone_empirical_sfh(t_grid: np.ndarray, bins: list[dict]) -> np.ndarray:
+    """Normalized observed star-formation history inside [0, 13.8 Gyr] from radial astroNN age counts."""
+    tot = sum(b["n"] for b in bins)
+    t_b = np.array([b["t_mid"] for b in bins], dtype=float)
+    n_b = np.array([b["n"] / max(tot, 1) for b in bins], dtype=float)
+    sfh_obs = np.where(t_grid <= T_TODAY_GYR, np.interp(t_grid, t_b, n_b), 0.0)
+    norm = float(np.trapezoid(sfh_obs[t_grid <= T_TODAY_GYR], t_grid[t_grid <= T_TODAY_GYR]))
+    return sfh_obs / max(norm, 1e-12)
+
+
 def _evaluate_zone_emergence(
     t_grid: np.ndarray,
     bins: list[dict],
     sigma_rel: float,
     lam_solar: float,
-    sfh: np.ndarray,
-    opz: np.ndarray,
+    sfh_birth: np.ndarray,
+    sfh_haz_norm: np.ndarray,
     mu_bio: float = 4.0,
     sigma_bio: float = 0.35,
 ) -> dict:
@@ -150,7 +164,7 @@ def _evaluate_zone_emergence(
     dt = float(t_grid[1] - t_grid[0])
 
     raw_haz = np.array(
-        [(psi_madau_dickinson(float(x)) / 0.015) * (0.35 / max(float(zv), 0.05)) ** 1.5 for x, zv in zip(opz, z50)]
+        [float(sh) * (0.35 / max(float(zv), 0.05)) ** 1.5 for sh, zv in zip(sfh_haz_norm, z50)]
     )
     haz = lam_solar * sigma_rel * raw_haz
     cum_haz = np.concatenate([[0.0], np.cumsum(0.5 * (haz[:-1] + haz[1:]) * dt)])
@@ -161,7 +175,7 @@ def _evaluate_zone_emergence(
         for j in range(i):
             dt_evol = float(t_now - t_grid[j])
             p_surv = math.exp(-(cum_haz[i] - cum_haz[j]))
-            val += float(sfh[j] * f_rocky[j]) * p_surv * biological_kernel(dt_evol, mu_bio, sigma_bio) * dt
+            val += float(sfh_birth[j] * f_rocky[j]) * p_surv * biological_kernel(dt_evol, mu_bio, sigma_bio) * dt
         rate_raw[i] = val
 
     cum_raw = np.concatenate([[0.0], np.cumsum(0.5 * (rate_raw[:-1] + rate_raw[1:]) * dt)])
@@ -185,30 +199,39 @@ def compute_radial_ghz_profiles(
     r_scale_kpc: float = 2.6,
     lgrb_survival_5gyr_solar: float = 0.50,
     sample_cut: str = "full",
+    sfh_mode: str = "md14_uniform",
 ) -> list[dict]:
     """Evaluate radial Milky Way Habitable Zone profiles across 7 APOGEE DR17 astroNN zones.
 
     Couples empirical zone age-metallicity distributions with an exponential thin-disk
     stellar surface density Sigma(R) ~ exp(-(R - R_sun)/R_d) (R_d = 2.6 kpc, R_sun = 8.2 kpc)
     calibrated so the Solar Annulus zone (7-9 kpc) reproduces 5-Gyr survival = 0.50
-    over 8.8-13.8 Gyr. Optional sample_cut selects sensitivity subsets ('full',
-    'thin_disk_z_le_0p5', 'tight_age_err_le_1p5').
+    over 8.8-13.8 Gyr.
+      - sfh_mode='md14_uniform': uniform cosmic Madau & Dickinson (2014) SFH across zones.
+      - sfh_mode='empirical_inside_out': uses each zone's observed astroNN birth-age
+        histogram n(t_b, R) consistently for both planet formation and local LGRB hazard.
     """
     rad_data = load_apogee_astronn_radial()
-    if sample_cut == "full":
-        zones = rad_data["radial_zones"]
-    else:
-        zones = rad_data["sensitivity_cuts"][sample_cut]["zones"]
-    dt = float(t_grid[1] - t_grid[0])
+    zones = rad_data["radial_zones"] if sample_cut == "full" else rad_data["sensitivity_cuts"][sample_cut]["zones"]
     opz = np.array([t_to_one_plus_z(float(tv)) for tv in t_grid])
-    sfh = np.array([psi_madau_dickinson(float(x)) for x in opz])
+    md_sfh = np.array([psi_madau_dickinson(float(x)) for x in opz])
+    idx_now = int(np.argmin(np.abs(t_grid - T_TODAY_GYR)))
 
     solar_zone = next(z for z in zones if z["key"] == "solar_annulus")
     vb_sol = [b for b in solar_zone["bins"] if b["n"] > 0]
     t_sol = np.array([b["t_mid"] for b in vb_sol], dtype=float)
     z50_sol = np.interp(t_grid, t_sol, np.array([b["z_p50"] for b in vb_sol], dtype=float))
+    if sfh_mode == "empirical_inside_out":
+        sfh_sol = _zone_empirical_sfh(t_grid, solar_zone["bins"])
+        sfh_sol_ref = float(sfh_sol[idx_now])
+        sol_haz_sfh = sfh_sol / max(sfh_sol_ref, 1e-12)
+    elif sfh_mode == "md14_uniform":
+        sol_haz_sfh = md_sfh / 0.015
+    else:
+        raise ValueError(f"Unknown radial sfh_mode: {sfh_mode}")
+
     raw_haz_sol = np.array(
-        [(psi_madau_dickinson(float(x)) / 0.015) * (0.35 / max(float(zv), 0.05)) ** 1.5 for x, zv in zip(opz, z50_sol)]
+        [float(sh) * (0.35 / max(float(zv), 0.05)) ** 1.5 for sh, zv in zip(sol_haz_sfh, z50_sol)]
     )
     mask_5 = (t_grid >= 8.8) & (t_grid <= T_TODAY_GYR)
     lam_solar = -math.log(lgrb_survival_5gyr_solar) / float(np.trapezoid(raw_haz_sol[mask_5], t_grid[mask_5]))
@@ -220,7 +243,13 @@ def compute_radial_ghz_profiles(
     for z in zones:
         r_mid = float(z["r_mid_kpc"])
         sigma_rel = math.exp(-(r_mid - 8.20) / r_scale_kpc)
-        ev = _evaluate_zone_emergence(t_grid, z["bins"], sigma_rel, lam_solar, sfh, opz)
+        if sfh_mode == "empirical_inside_out":
+            sfh_z = _zone_empirical_sfh(t_grid, z["bins"])
+            sfh_haz_z = sfh_z / max(sfh_sol_ref, 1e-12)
+        else:
+            sfh_z = md_sfh
+            sfh_haz_z = sol_haz_sfh
+        ev = _evaluate_zone_emergence(t_grid, z["bins"], sigma_rel, lam_solar, sfh_z, sfh_haz_z)
         rec = {
             "key": z["key"],
             "label": z["label"],
@@ -589,7 +618,7 @@ def two_sided_planetary_window(
     r_floor_earth: float = 0.80,
     pay3_floor: float = 0.03,
 ) -> dict:
-    """Two-sided planetary Goldilocks window on empirical NASA ps small planets.
+    """Two-sided planetary Goldilocks window contrasting RV-biased NASA ps vs Hsu+2019 FGK completeness.
 
     Enforces BOTH a lower atmospheric/tectonic/dynamo retention floor
     (M >= m_floor_earth, R >= r_floor_earth; Zahnle & Catling 2017) AND upper
@@ -597,6 +626,9 @@ def two_sided_planetary_window(
     within R <= 1.6 R_Earth rocky regime).
     """
     nasa = load_nasa_exoplanets()
+    hsu = load_hsu2019_fgk()
+    hsu_64_s = hsu["regimes"]["fgk_0p5_64d_small_0p75_2p5"]
+    hsu_64_r = hsu["regimes"]["fgk_0p5_64d_rocky_0p75_1p5"]
     small = nasa["small_planets"]
     n_tot = len(small)
     above_floor = [p for p in small if p["mass_earth"] >= m_floor_earth and p["rad_earth"] >= r_floor_earth]
@@ -619,6 +651,8 @@ def two_sided_planetary_window(
         "frac_pay3_3pct_goldilocks": len(pay3_goldilocks) / float(n_tot),
         "n_earth_pay3_goldilocks": len(earth_like_goldilocks),
         "frac_earth_pay3_goldilocks": len(earth_like_goldilocks) / float(n_tot),
+        "hsu_64d_small_two_sided_goldilocks": hsu_64_s["frac_two_sided_rocky_ssto_goldilocks"],
+        "hsu_64d_rocky_two_sided_goldilocks": hsu_64_r["frac_two_sided_rocky_ssto_goldilocks"],
     }
 
 
@@ -649,15 +683,14 @@ def imf_weighted_emergence_curve(
     mu_bio: float = 4.0,
     sigma_bio: float = 0.35,
     loeb_persistent: bool = False,
+    m_mdwarf_cut: float = 0.50,
+    hz_life_scale: float = 1.0,
 ) -> dict:
-    """Convolve star formation with Chabrier (2003) IMF stellar lifetimes tau_MS(M) ~ 10 M^-2.5 Gyr.
+    """Convolve star formation with Chabrier (2003) IMF stellar lifetimes hz_life_scale * 10 M^-2.5 Gyr.
 
-    - Stars with M < 0.50 M_sun are weighted by M-dwarf survival f_mdwarf_surv
-      (0.0 = Luger & Barnes 2015 runaway photolysis/flare sterilization; 1.0 = Loeb+2016 active).
-    - If loeb_persistent=False, applies baseline Earth-like biological emergence kernel K_bio(dt)
-      truncated cleanly when dt > tau_MS(M) (ruling out short-lived >1.25 M_sun hosts).
-    - If loeb_persistent=True, applies a uniform rate over all habitable MS age 1 < dt <= tau_MS(M)
-      to test Loeb et al. (2016) late-time M-dwarf dominance explicitly.
+    - Stars with M < m_mdwarf_cut (default 0.50 M_sun) are weighted by f_mdwarf_surv.
+    - hz_life_scale = 1.0 uses total MS lifetime tau_MS; 0.60 enforces solar moist-greenhouse
+      HZ duration tau_HZ ~ 6 Gyr * M^-2.5.
     """
     dt = float(t_grid[1] - t_grid[0])
     opz = np.array([t_to_one_plus_z(float(tv)) for tv in t_grid])
@@ -669,6 +702,7 @@ def imf_weighted_emergence_curve(
     z_track = evaluate_metallicity_track(t_grid, z_source=z_source)
     z50, f_rocky = z_track["z50"], z_track["f_rocky"]
     idx_now = int(np.argmin(np.abs(t_grid - T_TODAY_GYR)))
+    idx_noon = int(np.argmin(np.abs(t_grid - 3.5)))
     sfh_norm = sfh / max(float(sfh[idx_now]), 1e-12)
     raw_haz = np.array([float(sn) * ((0.35 / max(float(zv), 0.05)) ** 1.5) for sn, zv in zip(sfh_norm, z50)])
     if lgrb_survival_5gyr is None:
@@ -678,18 +712,19 @@ def imf_weighted_emergence_curve(
         lam = -math.log(lgrb_survival_5gyr) / float(np.trapezoid(raw_haz[mask_5], t_grid[mask_5]))
     haz = lam * raw_haz
     cum_haz = np.concatenate([[0.0], np.cumsum(0.5 * (haz[:-1] + haz[1:]) * dt)])
+    noon_ratio = float(haz[idx_noon] / haz[idx_now]) if haz[idx_now] > 0 else 0.0
 
     m_grid, xi_imf, tau_ms = chabrier_imf_grid()
+    tau_hab_star = hz_life_scale * tau_ms
     lnm = np.log(m_grid)
-    w_star = np.where(m_grid < 0.50, f_mdwarf_surv, 1.0) * xi_imf
+    w_star = np.where(m_grid < m_mdwarf_cut, f_mdwarf_surv, 1.0) * xi_imf
 
-    # Precompute effective IMF-gated biological kernel on dt_vals = t_grid - t_grid[0]
     dt_vals = t_grid - t_grid[0]
     kern_imf = np.zeros_like(dt_vals)
     for k, dv in enumerate(dt_vals):
         if dv <= 1.0:
             continue
-        alive = tau_ms >= dv
+        alive = tau_hab_star >= dv
         frac_alive = float(np.trapezoid(w_star * alive, lnm))
         if loeb_persistent:
             kern_imf[k] = frac_alive
@@ -708,6 +743,7 @@ def imf_weighted_emergence_curve(
     return {
         "f_mdwarf_surv": f_mdwarf_surv,
         "loeb_persistent": loeb_persistent,
+        "noon_hazard_ratio": noon_ratio,
         "rate_raw": rate_raw,
         "rate_norm": rate_norm,
         "cum_norm": cum_norm,
@@ -719,49 +755,91 @@ def imf_weighted_emergence_curve(
     }
 
 
+def imf_horizon_sensitivity() -> dict:
+    """Audit T_max truncation (25/60/300 Gyr), continuous HZ scale (0.60x vs 1.0x), and M_cut (0.45-0.65)."""
+    horizons = []
+    for tmax, npts in ((25.0, 500), (60.0, 1200), (300.0, 3000)):
+        tg = np.linspace(0.1, tmax, npts)
+        gk = imf_weighted_emergence_curve(tg, f_mdwarf_surv=0.0, loeb_persistent=False)
+        gk_hz = imf_weighted_emergence_curve(tg, f_mdwarf_surv=0.0, loeb_persistent=False, hz_life_scale=0.60)
+        loeb = imf_weighted_emergence_curve(tg, f_mdwarf_surv=1.0, loeb_persistent=True)
+        horizons.append({
+            "t_max_gyr": tmax,
+            "gk_cum_today": gk["cum_today"],
+            "gk_hz60_cum_today": gk_hz["cum_today"],
+            "loeb_cum_today": loeb["cum_today"],
+            "loeb_t_peak": loeb["t_peak_rate"],
+        })
+    t60 = np.linspace(0.1, 60.0, 1200)
+    m_cuts = []
+    for mc in (0.45, 0.50, 0.65):
+        r = imf_weighted_emergence_curve(t60, f_mdwarf_surv=0.0, loeb_persistent=True, m_mdwarf_cut=mc)
+        m_cuts.append({"m_cut_msun": mc, "t_peak_60": r["t_peak_rate"], "cum_today_60": r["cum_today"]})
+    return {"horizons": horizons, "m_cut_sweep": m_cuts}
+
+
 def explore_open_bounds(t_grid: np.ndarray) -> dict:
-    """Quantify the three explicit open bounds documented in Section 6.
+    """Quantify the three explicit open bounds and structural sensitivity checks.
 
-    1. Radial scale-length (R_d in [2.1, 3.1] kpc; Bland-Hawthorn & Gerhard 2016)
-       and APOGEE astroNN sub-cuts (thin-disk |Z|<=0.5 kpc, sigma_age<=1.5 Gyr).
-    2. NASA Teff host stratification (FGK >= 4000 K vs M < 4000 K) and Hsu+2019
-       Type F/G/K separation with exact minimax [min, max] upper-limit brackets.
-    3. Uncalibrated biological / O2-land / duty-cycle / beaming parameters mapped
-       against local Breakthrough Listen (Price+2020, Wlodarczyk-Sroka+2020) and
-       extragalactic G-HAT (Griffith+2015) null bounds.
+    1. Radial scale-length R_d in [2.1, 3.1] kpc, astroNN sub-cuts (|Z|<=0.5 kpc,
+       sigma_age<=1.5 Gyr), AND uniform MD14 vs empirical inside-out astroNN SFH.
+    2. NASA Teff split, gravity-loss scaling (sqrt(g) vs fixed-T/W sqrt(M/R)),
+       Hsu+2019 Type F/G/K exact minimax [0, UL_j] and full ABC [r-elo, r+ehi] brackets,
+       plus RV-biased vs completeness-corrected two-sided Goldilocks comparison.
+    3. Verified Wlodarczyk-Sroka+2020 (arXiv:2006.09756) & Griffith+2015 SETI ceilings,
+       beaming/duty-cycle factor f_detect, and upstream N_dot_B <-> E[L_eff] degeneracy.
     """
-    # Bound 1: Radial scale-length & vertical/age precision sensitivity
     radial_matrix = []
-    for cut in ("full", "thin_disk_z_le_0p5", "tight_age_err_le_1p5"):
-        for r_d in (2.1, 2.6, 3.1):
-            prof = compute_radial_ghz_profiles(t_grid, r_scale_kpc=r_d, sample_cut=cut)
-            peak_z = max(prof, key=lambda z: z["rel_ring_yield_vs_solar"])
-            bulge_z = next(z for z in prof if z["key"] == "bulge_inner")
-            outer_z = next(z for z in prof if z["key"] == "far_outer_disk")
-            radial_matrix.append({
-                "sample_cut": cut,
-                "r_scale_kpc": r_d,
-                "peak_zone_key": peak_z["key"],
-                "peak_r_mid_kpc": peak_z["r_mid_kpc"],
-                "peak_rel_ring": peak_z["rel_ring_yield_vs_solar"],
-                "bulge_rel_per_star": bulge_z["rel_per_star_vs_solar"],
-                "bulge_rel_ring": bulge_z["rel_ring_yield_vs_solar"],
-                "outer_rel_ring": outer_z["rel_ring_yield_vs_solar"],
-                "peak_over_outer_ring": peak_z["rel_ring_yield_vs_solar"] / max(outer_z["rel_ring_yield_vs_solar"], 1e-12),
-            })
+    for sfh_mode in ("md14_uniform", "empirical_inside_out"):
+        for cut in ("full", "thin_disk_z_le_0p5", "tight_age_err_le_1p5"):
+            for r_d in (2.1, 2.6, 3.1):
+                prof = compute_radial_ghz_profiles(t_grid, r_scale_kpc=r_d, sample_cut=cut, sfh_mode=sfh_mode)
+                peak_z = max(prof, key=lambda z: z["rel_ring_yield_vs_solar"])
+                bulge_z = next(z for z in prof if z["key"] == "bulge_inner")
+                outer_z = next(z for z in prof if z["key"] == "far_outer_disk")
+                radial_matrix.append({
+                    "sfh_mode": sfh_mode,
+                    "sample_cut": cut,
+                    "r_scale_kpc": r_d,
+                    "peak_zone_key": peak_z["key"],
+                    "peak_r_mid_kpc": peak_z["r_mid_kpc"],
+                    "peak_rel_ring": peak_z["rel_ring_yield_vs_solar"],
+                    "bulge_rel_per_star": bulge_z["rel_per_star_vs_solar"],
+                    "bulge_rel_ring": bulge_z["rel_ring_yield_vs_solar"],
+                    "outer_rel_per_star": outer_z["rel_per_star_vs_solar"],
+                    "outer_rel_ring": outer_z["rel_ring_yield_vs_solar"],
+                    "peak_over_outer_ring": peak_z["rel_ring_yield_vs_solar"] / max(outer_z["rel_ring_yield_vs_solar"], 1e-12),
+                })
 
-    # Bound 2: Host spectral-type & upper-limit bracketing
-    exo_teff = load_nasa_exoplanets()["host_teff_splits"]
+    nasa = load_nasa_exoplanets()
+    exo_teff = nasa["host_teff_splits"]
     hsu = load_hsu2019_fgk()
 
-    # Bound 3: Beaming/duty-cycle relaxation on 95% Poisson non-detection ceilings
-    # Stellar radio ceilings scale as f_95_intrinsic = -ln(0.05) / (N_obs * d_duty * omega_frac);
-    # mid-IR Dyson waste heat (Griffith+2015) is quasi-isotropic (omega_frac = 1) per galaxy.
+    # Check constant-T/W gravity-loss scaling vs baseline sqrt(g) on NASA rocky & small subsets
+    n_rocky = [p for p in nasa["small_planets"] if p["rad_earth"] <= 1.6]
+    tw_ssto_small = sum(
+        1 for p in nasa["small_planets"]
+        if multistage_payload_fraction(
+            11186.0 * math.sqrt(p["mass_earth"] / p["rad_earth"]) / math.sqrt(2.0)
+            + 1500.0 * math.sqrt(p["mass_earth"] / p["rad_earth"]),
+            1,
+        ) == 0.0
+    ) / float(len(nasa["small_planets"]))
+    tw_ssto_rocky = sum(
+        1 for p in n_rocky
+        if multistage_payload_fraction(
+            11186.0 * math.sqrt(p["mass_earth"] / p["rad_earth"]) / math.sqrt(2.0)
+            + 1500.0 * math.sqrt(p["mass_earth"] / p["rad_earth"]),
+            1,
+        ) == 0.0
+    ) / float(len(n_rocky))
+
+    # Bound 3: Beaming/duty-cycle relaxation on verified N_* counts from arXiv:2006.09756
     stellar_surveys = [
-        ("Price+2020 (50 pc, N=1,327, EIRP>=2e12 W)", 1327, 2.0e12),
-        ("Wlodarczyk-Sroka+2020 (50 pc, N=4,537, >=1e13 W)", 4537, 1.0e13),
-        ("Wlodarczyk-Sroka+2020 (200 pc, N=7,680, >=2.5e14 W)", 7680, 2.5e14),
-        ("Wlodarczyk-Sroka+2020 (Gaia beam, N=288,315, >=1e17 W)", 288315, 1.0e17),
+        ("Price+2020 (50 pc, N=1,327, >=2e12 W)", 1327, 2.0e12),
+        ("Wlodarczyk+20 (50 pc, N=1,513, >=1e13 W)", 1513, 1.0e13),
+        ("Wlodarczyk+20 (1 kpc MS, N=19,011, >=7.2e15 W)", 19011, 7.2e15),
+        ("Wlodarczyk+20 (10 kpc All, N=288,315, >=7.1e17 W)", 288315, 7.1e17),
     ]
     ln20 = -math.log(0.05)
     seti_grid = []
@@ -783,11 +861,24 @@ def explore_open_bounds(t_grid: np.ndarray) -> dict:
             }
         seti_grid.append(row)
 
+    # Degeneracy across upstream Branch B birth rate N_dot_B under C_95 = 3.00 (50 kly)
+    rate_degeneracy = [
+        {
+            "rate_per_yr": r_b,
+            **lifetime_tail_escape_bound(rate_per_yr=r_b, l_trap_yr=500.0, l_post_yr=1.0e7, max_active_mw_95=3.00),
+        }
+        for r_b in (1.0e-7, 1.0e-6, 1.0e-5, 1.0e-4, 1.0e-3)
+    ]
+
     return {
         "bound1_radial": radial_matrix,
         "bound2_nasa_teff": exo_teff,
         "bound2_hsu_brackets": hsu["upper_limit_brackets"],
         "bound2_hsu_spectral_types": hsu["exopag_spectral_types"],
+        "bound2_two_sided_comparison": two_sided_planetary_window(),
+        "bound2_gravity_loss_tw": {"small_ssto_imp_tw": tw_ssto_small, "rocky_ssto_imp_tw": tw_ssto_rocky},
         "bound3_seti_tradeoff": seti_grid,
         "bound3_seti_benchmarks": seti_upper_bound_limits(),
+        "bound3_rate_degeneracy": rate_degeneracy,
+        "bound_imf_horizon": imf_horizon_sensitivity(),
     }

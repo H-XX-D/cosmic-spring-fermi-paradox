@@ -318,6 +318,7 @@ def parse_nasa_exoplanets(csv_path: str) -> dict:
         "raw_csv_sha256": sha256_file(csv_path),
         "raw_rows": raw_rows,
         "quality_cuts": "pl_bmasselim=0/null, mass>=3sigma, radius>=3sigma, rho<=20 g/cm^3",
+        "temperate_cut": "180 <= pl_eqt <= 340 K or 0.2 <= pl_insol <= 2.0 S_Earth",
         "n_clean_total": len(clean_all),
         "earth_baseline_3stg_pay_frac": round(earth_pay3, 6),
         "subsets": {
@@ -527,11 +528,19 @@ def parse_apogee_astronn_radial(fits_path: str) -> dict:
 HSU2019_URL = "https://arxiv.org/e-print/1902.01417"
 
 
-def _parse_hsu_cell(val_str: str) -> tuple[float, bool]:
+def _parse_hsu_cell(val_str: str) -> tuple[float, float, float, bool]:
+    """Return (rate, err_hi, err_lo, is_upper_limit) from Hsu+2019 LaTeX table cell."""
     if val_str.startswith("<"):
-        return float(re.sub(r"\\times10\^\{([^}]+)\}", r"e\1", val_str[1:])), True
+        rate = float(re.sub(r"\\times10\^\{([^}]+)\}", r"e\1", val_str[1:]))
+        return rate, 0.0, 0.0, True
+    m_exp = re.search(r"\\times10\^\{([^}]+)\}", val_str)
+    scale = 10.0 ** float(m_exp.group(1)) if m_exp else 1.0
+    m_err = re.search(r"\^\{([^}]+)\}_\{([^}]+)\}", val_str)
+    err_hi = abs(float(m_err.group(1))) * scale if m_err else 0.0
+    err_lo = abs(float(m_err.group(2))) * scale if m_err else 0.0
     val_clean = re.sub(r"\^\{[^}]+\}_\{[^}]+\}", "", val_str)
-    return float(re.sub(r"\\times10\^\{([^}]+)\}", r"e\1", val_clean)), False
+    rate = float(re.sub(r"\\times10\^\{([^}]+)\}", r"e\1", val_clean))
+    return rate, err_hi, err_lo, False
 
 
 def parse_hsu2019_fgk(tar_path: str) -> dict:
@@ -559,8 +568,8 @@ def parse_hsu2019_fgk(tar_path: str) -> dict:
             plo, phi = map(float, parts[0].split("-"))
             rlo, rhi = map(float, parts[1].split("-"))
             for ci in col_indices:
-                rate, is_ul = _parse_hsu_cell(parts[ci])
-                parsed[ci].append((plo, phi, rlo, rhi, rate, is_ul))
+                rate, ehi, elo, is_ul = _parse_hsu_cell(parts[ci])
+                parsed[ci].append((plo, phi, rlo, rhi, rate, ehi, elo, is_ul))
         return parsed
 
     rows = _extract_table("tab:occ_rates", 3, [2])[2]
@@ -569,81 +578,118 @@ def parse_hsu2019_fgk(tar_path: str) -> dict:
     earth_dv = 11186.0 / math.sqrt(2.0) + 1500.0
     earth_pay3 = _stage_payload(earth_dv, 3)
 
-    def _cell_fractions(rlo: float, rhi: float, pure_rocky: bool) -> tuple[float, float, float]:
+    def _cell_fractions(rlo: float, rhi: float, pure_rocky: bool, smooth_blend: bool = False) -> tuple[float, float, float, float]:
+        """Return (f_ssto_imp, f_below_earth_pay3, f_below_3pct_pay3, f_two_sided_rocky_ssto_ok)."""
         rs = np.linspace(rlo, rhi, 25)
-        masses = np.where(pure_rocky | (rs <= 1.6), 0.90 * (rs ** 3.45), 1.74 * (rs ** 1.58))
+        m_rock = 0.90 * (rs ** 3.45)
+        m_vol = 1.74 * (rs ** 1.58)
+        if smooth_blend and not pure_rocky:
+            # Smooth compositional mixture across Rogers (2015) / Fulton+2017 transition 1.4-1.8 R_E
+            w_rock = np.clip((1.8 - rs) / 0.4, 0.0, 1.0)
+            dv_r = (11186.0 * np.sqrt(m_rock / rs)) / math.sqrt(2.0) + 1500.0 * np.sqrt(m_rock / (rs ** 2))
+            dv_v = (11186.0 * np.sqrt(m_vol / rs)) / math.sqrt(2.0) + 1500.0 * np.sqrt(m_vol / (rs ** 2))
+            p1_r = np.array([_stage_payload(float(dv), 1) for dv in dv_r])
+            p1_v = np.array([_stage_payload(float(dv), 1) for dv in dv_v])
+            p3_r = np.array([_stage_payload(float(dv), 3) for dv in dv_r])
+            p3_v = np.array([_stage_payload(float(dv), 3) for dv in dv_v])
+            f_ssto = float(np.mean(w_rock * (p1_r == 0.0) + (1.0 - w_rock) * (p1_v == 0.0)))
+            f_e3 = float(np.mean(w_rock * (p3_r < earth_pay3) + (1.0 - w_rock) * (p3_v < earth_pay3)))
+            f_3p = float(np.mean(w_rock * (p3_r < 0.03) + (1.0 - w_rock) * (p3_v < 0.03)))
+            f_gold = float(np.mean(w_rock * ((rs >= 0.80) & (m_rock >= 0.50) & (p1_r > 0.0))))
+            return f_ssto, f_e3, f_3p, f_gold
+
+        masses = np.where(pure_rocky | (rs <= 1.6), m_rock, m_vol)
         dvs = (11186.0 * np.sqrt(masses / rs)) / math.sqrt(2.0) + 1500.0 * np.sqrt(masses / (rs ** 2))
         p1s = np.array([_stage_payload(float(dv), 1) for dv in dvs])
         p3s = np.array([_stage_payload(float(dv), 3) for dv in dvs])
-        return float(np.mean(p1s == 0.0)), float(np.mean(p3s < earth_pay3)), float(np.mean(p3s < 0.03))
+        rocky_mask = (rs <= 1.6) if not pure_rocky else np.ones_like(rs, dtype=bool)
+        gold_mask = rocky_mask & (rs >= 0.80) & (masses >= 0.50) & (p1s > 0.0)
+        return float(np.mean(p1s == 0.0)), float(np.mean(p3s < earth_pay3)), float(np.mean(p3s < 0.03)), float(np.mean(gold_mask))
 
     def _eval_window(row_list: list[tuple], plo_min: float, phi_max: float, rmin: float, rmax: float, pure_rocky: bool) -> dict:
         sub = [x for x in row_list if x[0] >= plo_min and x[1] <= phi_max and x[2] >= rmin and x[3] <= rmax]
-        tot_rate = sum(0.0 if x[5] else x[4] for x in sub)
-        w_ssto, w_e3, w_3p = 0.0, 0.0, 0.0
-        for _, _, rlo, rhi, rate, is_ul in sub:
+        tot_rate = sum(0.0 if x[7] else x[4] for x in sub)
+        w_ssto, w_ssto_smooth, w_e3, w_3p, w_gold = 0.0, 0.0, 0.0, 0.0, 0.0
+        for _, _, rlo, rhi, rate, _, _, is_ul in sub:
             if is_ul or rate <= 0.0:
                 continue
-            f_ssto, f_e3, f_3p = _cell_fractions(rlo, rhi, pure_rocky)
+            f_ssto, f_e3, f_3p, f_gold = _cell_fractions(rlo, rhi, pure_rocky, smooth_blend=False)
+            f_ssto_sm, _, _, _ = _cell_fractions(rlo, rhi, pure_rocky, smooth_blend=True)
             w_ssto += rate * f_ssto
+            w_ssto_smooth += rate * f_ssto_sm
             w_e3 += rate * f_e3
             w_3p += rate * f_3p
+            w_gold += rate * f_gold
         return {
             "occ_per_fgk_star": round(tot_rate, 4),
             "frac_ssto_impossible": round(w_ssto / tot_rate, 4) if tot_rate > 0 else 0.0,
+            "frac_ssto_impossible_smooth_blend": round(w_ssto_smooth / tot_rate, 4) if tot_rate > 0 else 0.0,
             "frac_below_earth_pay3": round(w_e3 / tot_rate, 4) if tot_rate > 0 else 0.0,
             "frac_below_3pct_pay3": round(w_3p / tot_rate, 4) if tot_rate > 0 else 0.0,
+            "frac_two_sided_rocky_ssto_goldilocks": round(w_gold / tot_rate, 4) if tot_rate > 0 else 0.0,
         }
 
-    def _exact_ratio_extrema(det_w: float, det_n: float, ul_terms: list[tuple[float, float]]) -> list[float]:
-        """Exact min and max of (det_w + sum f_j u_j)/(det_n + sum u_j) for u_j in [0, UL_j]."""
+    def _exact_ratio_extrema(terms: list[tuple[float, float, float]]) -> list[float]:
+        """Exact min and max of sum(f_j r_j) / sum(r_j) for intervals r_j in [lo_j, hi_j]."""
         def _solve(maximize: bool) -> float:
-            # Start at interior/detected point or midpoint if det_n == 0
-            u = [0.5 * r for r, _ in ul_terms] if det_n == 0.0 else [0.0 for _ in ul_terms]
+            r = [0.5 * (lo + hi) for lo, hi, _ in terms]
             for _ in range(32):
-                num = det_w + sum(f * ui for ui, (_, f) in zip(u, ul_terms))
-                den = det_n + sum(u)
+                num = sum(f * ri for ri, (_, _, f) in zip(r, terms))
+                den = sum(r)
                 lam = (num / den) if den > 0.0 else 0.0
-                new_u = [
-                    r if ((f > lam) if maximize else (f < lam)) else 0.0
-                    for r, f in ul_terms
+                new_r = [
+                    hi if ((f > lam) if maximize else (f < lam)) else lo
+                    for lo, hi, f in terms
                 ]
-                if new_u == u and den > 0.0:
+                if new_r == r and den > 0.0:
                     return round(lam, 4)
-                u = new_u
-            num = det_w + sum(f * ui for ui, (_, f) in zip(u, ul_terms))
-            den = det_n + sum(u)
+                r = new_r
+            num = sum(f * ri for ri, (_, _, f) in zip(r, terms))
+            den = sum(r)
             return round((num / den) if den > 0.0 else 0.0, 4)
 
         return [_solve(False), _solve(True)]
 
     def _eval_bracket(row_list: list[tuple], plo_min: float, phi_max: float, rmin: float, rmax: float, pure_rocky: bool) -> dict:
-        """Exact [min, max] bracket over upper-limit cells u_j in [0, UL_j]."""
+        """Exact minimax [min, max] over both upper limits [0, UL_j] and ABC rate uncertainties [r-elo, r+ehi]."""
         sub = [x for x in row_list if x[0] >= plo_min and x[1] <= phi_max and x[2] >= rmin and x[3] <= rmax]
         det_rate, ul_rate = 0.0, 0.0
         w_ssto_det, w_e3_det = 0.0, 0.0
-        ul_ssto_terms, ul_e3_terms = [], []
-        for _, _, rlo, rhi, rate, is_ul in sub:
-            f_ssto, f_e3, _ = _cell_fractions(rlo, rhi, pure_rocky)
+        n_ul = 0
+        ul_only_ssto_terms, ul_only_e3_terms = [], []
+        full_unc_ssto_terms, full_unc_e3_terms = [], []
+        for _, _, rlo, rhi, rate, ehi, elo, is_ul in sub:
+            f_ssto, f_e3, _, _ = _cell_fractions(rlo, rhi, pure_rocky, smooth_blend=False)
             if is_ul:
+                n_ul += 1
                 ul_rate += rate
-                ul_ssto_terms.append((rate, f_ssto))
-                ul_e3_terms.append((rate, f_e3))
+                ul_only_ssto_terms.append((0.0, rate, f_ssto))
+                ul_only_e3_terms.append((0.0, rate, f_e3))
+                full_unc_ssto_terms.append((0.0, rate, f_ssto))
+                full_unc_e3_terms.append((0.0, rate, f_e3))
             else:
                 det_rate += rate
                 w_ssto_det += rate * f_ssto
                 w_e3_det += rate * f_e3
+                r_min = max(0.0, rate - elo)
+                r_max = rate + ehi
+                ul_only_ssto_terms.append((rate, rate, f_ssto))
+                ul_only_e3_terms.append((rate, rate, f_e3))
+                full_unc_ssto_terms.append((r_min, r_max, f_ssto))
+                full_unc_e3_terms.append((r_min, r_max, f_e3))
         ssto_det_only = (w_ssto_det / det_rate) if det_rate > 0 else None
         e3_det_only = (w_e3_det / det_rate) if det_rate > 0 else None
         return {
             "n_cells": len(sub),
-            "n_upper_limit_cells": len(ul_ssto_terms),
+            "n_upper_limit_cells": n_ul,
             "occ_detected_only": round(det_rate, 4),
             "occ_with_ul_ceiling": round(det_rate + ul_rate, 4),
             "frac_ssto_det_only": round(ssto_det_only, 4) if ssto_det_only is not None else None,
-            "frac_ssto_bracket": _exact_ratio_extrema(w_ssto_det, det_rate, ul_ssto_terms),
+            "frac_ssto_bracket": _exact_ratio_extrema(ul_only_ssto_terms),
+            "frac_ssto_abc_full_bracket": _exact_ratio_extrema(full_unc_ssto_terms),
             "frac_below_earth_pay3_det_only": round(e3_det_only, 4) if e3_det_only is not None else None,
-            "frac_below_earth_pay3_bracket": _exact_ratio_extrema(w_e3_det, det_rate, ul_e3_terms),
+            "frac_below_earth_pay3_bracket": _exact_ratio_extrema(ul_only_e3_terms),
+            "frac_below_earth_pay3_abc_full_bracket": _exact_ratio_extrema(full_unc_e3_terms),
         }
 
     spectral_out = {}

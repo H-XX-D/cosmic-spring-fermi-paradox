@@ -240,27 +240,35 @@ def run_checks() -> bool:
     )
     passes += 1
 
-    # 14. Open Bounds Exploration (R_d/thin-disk, Type F/G/K & Teff split, Beaming/Duty SETI)
+    # 14. Open Bounds & Methodological Pushback Verification
     total += 1
     ob = csm.explore_open_bounds(t)
-    assert len(ob["bound1_radial"]) == 9
-    assert all(r["peak_zone_key"] in ("mid_inner_disk", "solar_annulus") for r in ob["bound1_radial"])
+    assert len(ob["bound1_radial"]) == 18
+    in_65_81 = sum(1 for r in ob["bound1_radial"] if r["peak_zone_key"] in ("mid_inner_disk", "solar_annulus"))
+    assert in_65_81 == 17
+    io_26 = next(r for r in ob["bound1_radial"] if r["sfh_mode"] == "empirical_inside_out" and r["sample_cut"] == "full" and r["r_scale_kpc"] == 2.6)
+    assert io_26["outer_rel_per_star"] < 0.70 and io_26["peak_zone_key"] == "mid_inner_disk"
     teff = ob["bound2_nasa_teff"]
     assert teff["small_fgk_teff_ge_4000k"]["frac_ssto_impossible"] > teff["small_mdwarf_teff_lt_4000k"]["frac_ssto_impossible"]
     assert teff["temperate_fgk_teff_ge_4000k"]["n"] == 1 and teff["temperate_mdwarf_teff_lt_4000k"]["n"] == 10
     sp = ob["bound2_hsu_spectral_types"]
     for sk in ("type_f", "type_g", "type_k"):
         br = sp[sk]["p_10_80d_small_0p67_2p25"]["frac_ssto_bracket"]
-        assert 0.0 <= br[0] <= sp[sk]["p_10_80d_small_0p67_2p25"]["frac_ssto_det_only"] <= br[1] <= 1.0
-    wl = [s for s in ob["bound3_seti_benchmarks"]["targeted"] if "288,315" in str(s["n_obs"]) or s["n_obs"] == 288315][0]
-    assert wl["f95_upper"] < 2e-5
-    assert ob["bound3_seti_benchmarks"]["extragalactic"]["f95_upper_per_galaxy"] < 4e-5
+        abc = sp[sk]["p_10_80d_small_0p67_2p25"]["frac_ssto_abc_full_bracket"]
+        det = sp[sk]["p_10_80d_small_0p67_2p25"]["frac_ssto_det_only"]
+        assert 0.0 <= abc[0] <= br[0] <= det <= br[1] <= abc[1] <= 1.0
+    tw_cmp = ob["bound2_two_sided_comparison"]
+    assert tw_cmp["hsu_64d_small_two_sided_goldilocks"] > 0.30 and tw_cmp["hsu_64d_rocky_two_sided_goldilocks"] > 0.50
+    wl50 = [s for s in ob["bound3_seti_benchmarks"]["targeted"] if s["n_obs"] == 1513][0]
+    wl10k = [s for s in ob["bound3_seti_benchmarks"]["targeted"] if s["n_obs"] == 288315][0]
+    assert math.isclose(wl50["published_1_over_n_pct"], 0.0660) and wl10k["f95_upper"] < 2e-5
+    hz = ob["bound_imf_horizon"]["horizons"]
+    assert hz[0]["loeb_cum_today"] > 0.30 and hz[-1]["loeb_cum_today"] < 0.03
+    assert ob["bound_imf_horizon"]["horizons"][1]["gk_cum_today"] > 0.50
     print(
-        f"  [ok] [OPEN BOUNDS] 9/9 radial peak in 6.5-8.1kpc; NASA Teff SSTO imp FGK="
-        f"{teff['small_fgk_teff_ge_4000k']['frac_ssto_impossible']*100:.1f}% vs M="
-        f"{teff['small_mdwarf_teff_lt_4000k']['frac_ssto_impossible']*100:.1f}%; "
-        f"Hsu Type G 10-80d={sp['type_g']['p_10_80d_small_0p67_2p25']['frac_ssto_bracket']}; "
-        f"Gaia288k f95<{wl['f95_upper']:.1e}: PASS"
+        f"  [ok] [OPEN BOUNDS & AUDIT] 17/18 radial peaks in 6.5-8.1kpc (inside-out outer_star={io_26['outer_rel_per_star']:.2f}x); "
+        f"Goldilocks NASA={tw_cmp['frac_ssto_goldilocks']*100:.1f}% vs Hsu={tw_cmp['hsu_64d_small_two_sided_goldilocks']*100:.1f}%; "
+        f"IMF Loeb 300Gyr={hz[-1]['loeb_cum_today']*100:.2f}%; Gaia 50pc/10kpc n=1513/288315: PASS"
     )
     passes += 1
 
