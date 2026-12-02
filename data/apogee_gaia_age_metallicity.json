@@ -2,7 +2,7 @@
   "source": "Queiroz et al. (2023), A&A 673, A155, VizieR J/A+A/673/A155/apogee17",
   "doi": "10.26093/cds/vizier.36730155",
   "url": "https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=J/A+A/673/A155/apogee17&-out=GLON,GLAT,Dist50,Met50,Age16,Age50,Age84,AgeFlag,OutputFlag&Age50=>0&-out.max=unlimited",
-  "raw_tsv_sha256": "9fe83a6c6db9fd3cf516fa0cae8dad7826c51aa9b4c210879b627bd4e2bf7992",
+  "raw_tsv_sha256": "b5b0c41fd0d6d4460f0e36cf63d4bcdfb0b2fcb49564bd29afe85f3740ef35e8",
   "raw_parsed_rows": 63750,
   "quality_cuts": "OutputFlag == '', 0 < Age50 <= 13.8 Gyr, 0.5*(Age84-Age16) <= 2.0 Gyr",
   "n_clean_total": 59544,

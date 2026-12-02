@@ -17,6 +17,7 @@
         "unweighted_frac_below_earth_pay3": 0.8012,
         "unweighted_frac_below_3pct_pay3": 0.5434,
         "debiased_frac_ssto_impossible": 0.743,
+        "debiased_frac_ssto_impossible_scatter_0p25dex": 0.5869,
         "debiased_frac_below_earth_pay3": 0.8401,
         "debiased_frac_below_3pct_pay3": 0.6088,
         "debiased_ssto_p16_p84": [
@@ -40,6 +41,7 @@
         "unweighted_frac_below_earth_pay3": 0.6623,
         "unweighted_frac_below_3pct_pay3": 0.2242,
         "debiased_frac_ssto_impossible": 0.5048,
+        "debiased_frac_ssto_impossible_scatter_0p25dex": 0.4555,
         "debiased_frac_below_earth_pay3": 0.692,
         "debiased_frac_below_3pct_pay3": 0.2461,
         "debiased_ssto_p16_p84": [
@@ -65,6 +67,7 @@
         "unweighted_frac_below_earth_pay3": 0.8194,
         "unweighted_frac_below_3pct_pay3": 0.5791,
         "debiased_frac_ssto_impossible": 0.7857,
+        "debiased_frac_ssto_impossible_scatter_0p25dex": 0.6115,
         "debiased_frac_below_earth_pay3": 0.8728,
         "debiased_frac_below_3pct_pay3": 0.6739,
         "debiased_ssto_p16_p84": [
@@ -88,6 +91,7 @@
         "unweighted_frac_below_earth_pay3": 0.6721,
         "unweighted_frac_below_3pct_pay3": 0.2358,
         "debiased_frac_ssto_impossible": 0.5268,
+        "debiased_frac_ssto_impossible_scatter_0p25dex": 0.4701,
         "debiased_frac_below_earth_pay3": 0.7192,
         "debiased_frac_below_3pct_pay3": 0.2799,
         "debiased_ssto_p16_p84": [
@@ -113,6 +117,7 @@
         "unweighted_frac_below_earth_pay3": 0.8254,
         "unweighted_frac_below_3pct_pay3": 0.5899,
         "debiased_frac_ssto_impossible": 0.8036,
+        "debiased_frac_ssto_impossible_scatter_0p25dex": 0.6217,
         "debiased_frac_below_earth_pay3": 0.8867,
         "debiased_frac_below_3pct_pay3": 0.6991,
         "debiased_ssto_p16_p84": [
@@ -136,6 +141,7 @@
         "unweighted_frac_below_earth_pay3": 0.6762,
         "unweighted_frac_below_3pct_pay3": 0.2393,
         "debiased_frac_ssto_impossible": 0.5371,
+        "debiased_frac_ssto_impossible_scatter_0p25dex": 0.4766,
         "debiased_frac_below_earth_pay3": 0.733,
         "debiased_frac_below_3pct_pay3": 0.2905,
         "debiased_ssto_p16_p84": [

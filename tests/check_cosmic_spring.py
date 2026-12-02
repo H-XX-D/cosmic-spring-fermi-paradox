@@ -265,10 +265,20 @@ def run_checks() -> bool:
     hz = ob["bound_imf_horizon"]["horizons"]
     assert hz[0]["loeb_cum_today"] > 0.30 and hz[-1]["loeb_cum_today"] < 0.03
     assert ob["bound_imf_horizon"]["horizons"][1]["gk_cum_today"] > 0.50
+    gcs_mh = csm.load_empirical_catalog("gcs_mh_salaris")
+    b2_mh = [b for b in gcs_mh["bins"] if b["t_lo"] == 2.0][0]
+    assert b2_mh["frac_above_zcrit"] > 0.90
+    assert ob["bound1_salaris_io"]["peak_zone_key"] == "mid_inner_disk"
+    assert ob["bound2_mr_scatter"]["hsu_64d_rocky_scatter_0p25"] > ob["bound2_mr_scatter"]["hsu_64d_rocky_base"]
+    hz_g = sp["type_g"]["insol_matched_hz_small_0p67_2p25"]
+    assert hz_g["period_range_d"] == [160.0, 640.0] and hz_g["frac_ssto_abc_full_bracket"][0] > 0.15
+    jp = ob["joint_posterior"]
+    assert 0.15 < jp["prior_violating_c95_frac"] < 0.30
     print(
-        f"  [ok] [OPEN BOUNDS & AUDIT] 17/18 radial peaks in 6.5-8.1kpc (inside-out outer_star={io_26['outer_rel_per_star']:.2f}x); "
+        f"  [ok] [OPEN BOUNDS & AUDIT] 17/18 radial peaks in 6.5-8.1kpc (Salaris GCS[2,3)={b2_mh['frac_above_zcrit']*100:.1f}%); "
         f"Goldilocks NASA={tw_cmp['frac_ssto_goldilocks']*100:.1f}% vs Hsu={tw_cmp['hsu_64d_small_two_sided_goldilocks']*100:.1f}%; "
-        f"IMF Loeb 300Gyr={hz[-1]['loeb_cum_today']*100:.2f}%; Gaia 50pc/10kpc n=1513/288315: PASS"
+        f"0.25dex rocky={ob['bound2_mr_scatter']['hsu_64d_rocky_scatter_0p25']*100:.1f}%; "
+        f"Joint MC C95-pruned={jp['prior_violating_c95_frac']*100:.1f}%: PASS"
     )
     passes += 1
 

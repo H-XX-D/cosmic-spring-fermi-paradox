@@ -7,6 +7,7 @@
       "occ_per_fgk_star": 0.5179,
       "frac_ssto_impossible": 0.349,
       "frac_ssto_impossible_smooth_blend": 0.349,
+      "frac_ssto_impossible_scatter_0p25dex": 0.3074,
       "frac_below_earth_pay3": 0.4246,
       "frac_below_3pct_pay3": 0.2485,
       "frac_two_sided_rocky_ssto_goldilocks": 0.2211
@@ -15,6 +16,7 @@
       "occ_per_fgk_star": 0.413,
       "frac_ssto_impossible": 0.1837,
       "frac_ssto_impossible_smooth_blend": 0.1837,
+      "frac_ssto_impossible_scatter_0p25dex": 0.2004,
       "frac_below_earth_pay3": 0.2784,
       "frac_below_3pct_pay3": 0.0576,
       "frac_two_sided_rocky_ssto_goldilocks": 0.2773
@@ -23,6 +25,7 @@
       "occ_per_fgk_star": 0.7656,
       "frac_ssto_impossible": 0.5283,
       "frac_ssto_impossible_smooth_blend": 0.5283,
+      "frac_ssto_impossible_scatter_0p25dex": 0.4669,
       "frac_below_earth_pay3": 0.6594,
       "frac_below_3pct_pay3": 0.4104,
       "frac_two_sided_rocky_ssto_goldilocks": 0.3638
@@ -31,6 +34,7 @@
       "occ_per_fgk_star": 0.4881,
       "frac_ssto_impossible": 0.2601,
       "frac_ssto_impossible_smooth_blend": 0.2601,
+      "frac_ssto_impossible_scatter_0p25dex": 0.3181,
       "frac_below_earth_pay3": 0.4658,
       "frac_below_3pct_pay3": 0.0751,
       "frac_two_sided_rocky_ssto_goldilocks": 0.5707
@@ -207,6 +211,34 @@
           0.0179,
           1.0
         ]
+      },
+      "insol_matched_hz_small_0p67_2p25": {
+        "period_range_d": [
+          320.0,
+          640.0
+        ],
+        "n_cells": 3,
+        "n_upper_limit_cells": 2,
+        "occ_detected_only": 0.67,
+        "occ_with_ul_ceiling": 2.28,
+        "frac_ssto_det_only": 1.0,
+        "frac_ssto_bracket": [
+          0.4467,
+          1.0
+        ],
+        "frac_ssto_abc_full_bracket": [
+          0.2655,
+          1.0
+        ],
+        "frac_below_earth_pay3_det_only": 1.0,
+        "frac_below_earth_pay3_bracket": [
+          0.4467,
+          1.0
+        ],
+        "frac_below_earth_pay3_abc_full_bracket": [
+          0.2655,
+          1.0
+        ]
       }
     },
     "type_g": {
@@ -305,6 +337,34 @@
           0.0718,
           1.0
         ]
+      },
+      "insol_matched_hz_small_0p67_2p25": {
+        "period_range_d": [
+          160.0,
+          640.0
+        ],
+        "n_cells": 6,
+        "n_upper_limit_cells": 4,
+        "occ_detected_only": 0.756,
+        "occ_with_ul_ceiling": 3.716,
+        "frac_ssto_det_only": 1.0,
+        "frac_ssto_bracket": [
+          0.2879,
+          1.0
+        ],
+        "frac_ssto_abc_full_bracket": [
+          0.1998,
+          1.0
+        ],
+        "frac_below_earth_pay3_det_only": 1.0,
+        "frac_below_earth_pay3_bracket": [
+          0.2879,
+          1.0
+        ],
+        "frac_below_earth_pay3_abc_full_bracket": [
+          0.1998,
+          1.0
+        ]
       }
     },
     "type_k": {
@@ -381,6 +441,34 @@
         ]
       },
       "p_80_320d_hz_small_0p67_2p25": {
+        "n_cells": 6,
+        "n_upper_limit_cells": 3,
+        "occ_detected_only": 0.395,
+        "occ_with_ul_ceiling": 2.635,
+        "frac_ssto_det_only": 0.814,
+        "frac_ssto_bracket": [
+          0.1365,
+          0.814
+        ],
+        "frac_ssto_abc_full_bracket": [
+          0.0835,
+          0.9185
+        ],
+        "frac_below_earth_pay3_det_only": 0.9493,
+        "frac_below_earth_pay3_bracket": [
+          0.1592,
+          0.9493
+        ],
+        "frac_below_earth_pay3_abc_full_bracket": [
+          0.095,
+          0.9778
+        ]
+      },
+      "insol_matched_hz_small_0p67_2p25": {
+        "period_range_d": [
+          80.0,
+          320.0
+        ],
         "n_cells": 6,
         "n_upper_limit_cells": 3,
         "occ_detected_only": 0.395,

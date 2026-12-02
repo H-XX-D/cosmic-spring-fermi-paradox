@@ -43,6 +43,11 @@ def load_empirical_catalog(name: str = "apogee_gaia") -> dict:
         with open(path, "r", encoding="utf-8") as f:
             raw = json.load(f)
         return {"meta": raw, "bins": raw["bins"]}
+    if name == "gcs_mh_salaris":
+        path = os.path.join(DATA_DIR, "casagrande2011_gcs_age_metallicity.json")
+        with open(path, "r", encoding="utf-8") as f:
+            raw = json.load(f)
+        return {"meta": raw, "bins": raw["bins_mh_salaris"]}
     raise ValueError(f"Unknown catalog: {name}")
 
 
@@ -200,6 +205,7 @@ def compute_radial_ghz_profiles(
     lgrb_survival_5gyr_solar: float = 0.50,
     sample_cut: str = "full",
     sfh_mode: str = "md14_uniform",
+    metallicity_scale: str = "feh",
 ) -> list[dict]:
     """Evaluate radial Milky Way Habitable Zone profiles across 7 APOGEE DR17 astroNN zones.
 
@@ -207,22 +213,22 @@ def compute_radial_ghz_profiles(
     stellar surface density Sigma(R) ~ exp(-(R - R_sun)/R_d) (R_d = 2.6 kpc, R_sun = 8.2 kpc)
     calibrated so the Solar Annulus zone (7-9 kpc) reproduces 5-Gyr survival = 0.50
     over 8.8-13.8 Gyr.
-      - sfh_mode='md14_uniform': uniform cosmic Madau & Dickinson (2014) SFH across zones.
-      - sfh_mode='empirical_inside_out': uses each zone's observed astroNN birth-age
-        histogram n(t_b, R) consistently for both planet formation and local LGRB hazard.
+      - sfh_mode='md14_uniform' vs 'empirical_inside_out'.
+      - metallicity_scale='feh' vs 'mh_salaris' ([alpha/Fe] Salaris 1993 harmonized [M/H]).
     """
     rad_data = load_apogee_astronn_radial()
     zones = rad_data["radial_zones"] if sample_cut == "full" else rad_data["sensitivity_cuts"][sample_cut]["zones"]
+    bin_key = "bins" if metallicity_scale == "feh" else "bins_mh_salaris"
     opz = np.array([t_to_one_plus_z(float(tv)) for tv in t_grid])
     md_sfh = np.array([psi_madau_dickinson(float(x)) for x in opz])
     idx_now = int(np.argmin(np.abs(t_grid - T_TODAY_GYR)))
 
     solar_zone = next(z for z in zones if z["key"] == "solar_annulus")
-    vb_sol = [b for b in solar_zone["bins"] if b["n"] > 0]
+    vb_sol = [b for b in solar_zone[bin_key] if b["n"] > 0]
     t_sol = np.array([b["t_mid"] for b in vb_sol], dtype=float)
     z50_sol = np.interp(t_grid, t_sol, np.array([b["z_p50"] for b in vb_sol], dtype=float))
     if sfh_mode == "empirical_inside_out":
-        sfh_sol = _zone_empirical_sfh(t_grid, solar_zone["bins"])
+        sfh_sol = _zone_empirical_sfh(t_grid, solar_zone[bin_key])
         sfh_sol_ref = float(sfh_sol[idx_now])
         sol_haz_sfh = sfh_sol / max(sfh_sol_ref, 1e-12)
     elif sfh_mode == "md14_uniform":
@@ -243,20 +249,22 @@ def compute_radial_ghz_profiles(
     for z in zones:
         r_mid = float(z["r_mid_kpc"])
         sigma_rel = math.exp(-(r_mid - 8.20) / r_scale_kpc)
+        z_bins = z[bin_key]
         if sfh_mode == "empirical_inside_out":
-            sfh_z = _zone_empirical_sfh(t_grid, z["bins"])
+            sfh_z = _zone_empirical_sfh(t_grid, z_bins)
             sfh_haz_z = sfh_z / max(sfh_sol_ref, 1e-12)
         else:
             sfh_z = md_sfh
             sfh_haz_z = sol_haz_sfh
-        ev = _evaluate_zone_emergence(t_grid, z["bins"], sigma_rel, lam_solar, sfh_z, sfh_haz_z)
+        ev = _evaluate_zone_emergence(t_grid, z_bins, sigma_rel, lam_solar, sfh_z, sfh_haz_z)
         rec = {
             "key": z["key"],
             "label": z["label"],
             "r_mid_kpc": r_mid,
             "n": z["n"],
             "feh_p50": z["feh_p50"],
-            "frac_above_zcrit_all": z["frac_above_zcrit_all"],
+            "mh_salaris_p50": z.get("mh_salaris_p50", z["feh_p50"]),
+            "frac_above_zcrit_all": z["frac_above_zcrit_all"] if metallicity_scale == "feh" else z.get("frac_above_zcrit_mh_all", z["frac_above_zcrit_all"]),
             "sigma_rel": sigma_rel,
             "ring_yield_raw": r_mid * ev["area_yield_today_raw"],
             **ev,
@@ -454,7 +462,7 @@ def metallicity_parametric_toy(t_gyr: float) -> float:
 
 def evaluate_metallicity_track(t_grid: np.ndarray, z_source: str = "apogee_gaia") -> dict:
     """Return Z_50(t), Z_16(t), Z_84(t), and empirical mean f_rocky(t) on t_grid."""
-    if z_source in ("apogee_gaia", "gcs"):
+    if z_source in ("apogee_gaia", "gcs", "gcs_mh_salaris"):
         cat = load_empirical_catalog(z_source)
         bins = [b for b in cat["bins"] if b["n"] > 0]
         t_mids = np.array([b["t_mid"] for b in bins], dtype=float)
@@ -758,7 +766,7 @@ def imf_weighted_emergence_curve(
 def imf_horizon_sensitivity() -> dict:
     """Audit T_max truncation (25/60/300 Gyr), continuous HZ scale (0.60x vs 1.0x), and M_cut (0.45-0.65)."""
     horizons = []
-    for tmax, npts in ((25.0, 500), (60.0, 1200), (300.0, 3000)):
+    for tmax, npts in ((25.0, 500), (60.0, 1200), (300.0, 1500)):
         tg = np.linspace(0.1, tmax, npts)
         gk = imf_weighted_emergence_curve(tg, f_mdwarf_surv=0.0, loeb_persistent=False)
         gk_hz = imf_weighted_emergence_curve(tg, f_mdwarf_surv=0.0, loeb_persistent=False, hz_life_scale=0.60)
@@ -778,17 +786,64 @@ def imf_horizon_sensitivity() -> dict:
     return {"horizons": horizons, "m_cut_sweep": m_cuts}
 
 
-def explore_open_bounds(t_grid: np.ndarray) -> dict:
-    """Quantify the three explicit open bounds and structural sensitivity checks.
+def hypothesis_joint_posterior(n_samples: int = 25000, seed: int = 42) -> dict:
+    """Coupled Drake-Grimaldi hypothesis Monte Carlo across Sections 2-5 priors.
 
-    1. Radial scale-length R_d in [2.1, 3.1] kpc, astroNN sub-cuts (|Z|<=0.5 kpc,
-       sigma_age<=1.5 Gyr), AND uniform MD14 vs empirical inside-out astroNN SFH.
-    2. NASA Teff split, gravity-loss scaling (sqrt(g) vs fixed-T/W sqrt(M/R)),
-       Hsu+2019 Type F/G/K exact minimax [0, UL_j] and full ABC [r-elo, r+ehi] brackets,
-       plus RV-biased vs completeness-corrected two-sided Goldilocks comparison.
-    3. Verified Wlodarczyk-Sroka+2020 (arXiv:2006.09756) & Griffith+2015 SETI ceilings,
-       beaming/duty-cycle factor f_detect, and upstream N_dot_B <-> E[L_eff] degeneracy.
+    Combines empirical stellar/LGRB/exoplanet ranges (N_star_dot ~ U[1,2]/yr, LGRB 5-Gyr
+    survival U[0.45, 0.90], Salaris metal survival U[0.75, 0.95], G/K fraction of Chabrier
+    IMF U[0.12, 0.22], Hsu+2019 HZ rocky+small & SSTO-launchable fractions) with agnostic
+    log-uniform hypothesis priors on unmeasured biological/O2-land/lifetime/beaming factors:
+      - f_bio ~ LogU[1e-3, 1.0]
+      - f_O2_land ~ LogU[1e-2, 1.0]
+      - E[L_eff] ~ LogU[1e2, 1e6] yr
+      - f_detect ~ LogU[1e-2, 1.0]
+    Conditions on the full-disk 95% CW non-detection bound N_det = N_dot_B * E[L_eff] * f_det <= 3.00.
     """
+    rng = np.random.default_rng(seed)
+    n_dot_star = rng.uniform(1.0, 2.0, n_samples)
+    f_gk_imf = rng.uniform(0.12, 0.22, n_samples)
+    f_lgrb_surv = rng.uniform(0.45, 0.90, n_samples)
+    f_z_rocky = rng.uniform(0.75, 0.95, n_samples)
+    eta_hz_rocky = rng.uniform(0.10, 0.55, n_samples)  # Hsu+2019 GK HZ rocky occurrence range
+    f_ssto_launch = rng.uniform(0.25, 0.75, n_samples)  # Branch-A launchable fraction of rocky HZ
+
+    f_bio = 10.0 ** rng.uniform(-3.0, 0.0, n_samples)
+    f_o2_land = 10.0 ** rng.uniform(-2.0, 0.0, n_samples)
+    l_eff_yr = 10.0 ** rng.uniform(2.0, 6.0, n_samples)
+    f_detect = 10.0 ** rng.uniform(-2.0, 0.0, n_samples)
+
+    n_dot_b = n_dot_star * f_gk_imf * f_lgrb_surv * f_z_rocky * eta_hz_rocky * f_bio * f_o2_land
+    n_dot_a = n_dot_b * f_ssto_launch
+    n_det = n_dot_b * l_eff_yr * f_detect
+
+    surv = n_det <= 3.00
+    frac_violate = float(np.mean(~surv))
+
+    def _pct(arr: np.ndarray) -> list[float]:
+        return [float(np.percentile(arr, 16)), float(np.median(arr)), float(np.percentile(arr, 84))]
+
+    return {
+        "n_samples": n_samples,
+        "prior_violating_c95_frac": frac_violate,
+        "prior_surviving_c95_frac": 1.0 - frac_violate,
+        "unconditioned": {
+            "n_dot_b_p16_50_84": _pct(n_dot_b),
+            "n_dot_a_p16_50_84": _pct(n_dot_a),
+            "n_det_p16_50_84": _pct(n_det),
+        },
+        "conditioned_null_c95": {
+            "n_dot_b_p16_50_84": _pct(n_dot_b[surv]),
+            "n_dot_a_p16_50_84": _pct(n_dot_a[surv]),
+            "f_bio_med_p16_p84": _pct(f_bio[surv]),
+            "f_o2_land_med_p16_p84": _pct(f_o2_land[surv]),
+            "l_eff_yr_p16_50_84": _pct(l_eff_yr[surv]),
+            "f_detect_p16_50_84": _pct(f_detect[surv]),
+        },
+    }
+
+
+def explore_open_bounds(t_grid: np.ndarray) -> dict:
+    """Quantify the three explicit open bounds and structural sensitivity checks."""
     radial_matrix = []
     for sfh_mode in ("md14_uniform", "empirical_inside_out"):
         for cut in ("full", "thin_disk_z_le_0p5", "tight_age_err_le_1p5"):
@@ -811,11 +866,17 @@ def explore_open_bounds(t_grid: np.ndarray) -> dict:
                     "peak_over_outer_ring": peak_z["rel_ring_yield_vs_solar"] / max(outer_z["rel_ring_yield_vs_solar"], 1e-12),
                 })
 
+    # Salaris [M/H] harmonized radial inside-out check
+    radial_io_mh = compute_radial_ghz_profiles(t_grid, r_scale_kpc=2.6, sample_cut="full", sfh_mode="empirical_inside_out", metallicity_scale="mh_salaris")
+    io_mh_peak = max(radial_io_mh, key=lambda z: z["rel_ring_yield_vs_solar"])
+    io_mh_outer = next(z for z in radial_io_mh if z["key"] == "far_outer_disk")
+    io_mh_bulge = next(z for z in radial_io_mh if z["key"] == "bulge_inner")
+
     nasa = load_nasa_exoplanets()
+    kep = load_kepler_dr25()
     exo_teff = nasa["host_teff_splits"]
     hsu = load_hsu2019_fgk()
 
-    # Check constant-T/W gravity-loss scaling vs baseline sqrt(g) on NASA rocky & small subsets
     n_rocky = [p for p in nasa["small_planets"] if p["rad_earth"] <= 1.6]
     tw_ssto_small = sum(
         1 for p in nasa["small_planets"]
@@ -834,7 +895,6 @@ def explore_open_bounds(t_grid: np.ndarray) -> dict:
         ) == 0.0
     ) / float(len(n_rocky))
 
-    # Bound 3: Beaming/duty-cycle relaxation on verified N_* counts from arXiv:2006.09756
     stellar_surveys = [
         ("Price+2020 (50 pc, N=1,327, >=2e12 W)", 1327, 2.0e12),
         ("Wlodarczyk+20 (50 pc, N=1,513, >=1e13 W)", 1513, 1.0e13),
@@ -861,7 +921,6 @@ def explore_open_bounds(t_grid: np.ndarray) -> dict:
             }
         seti_grid.append(row)
 
-    # Degeneracy across upstream Branch B birth rate N_dot_B under C_95 = 3.00 (50 kly)
     rate_degeneracy = [
         {
             "rate_per_yr": r_b,
@@ -872,13 +931,30 @@ def explore_open_bounds(t_grid: np.ndarray) -> dict:
 
     return {
         "bound1_radial": radial_matrix,
+        "bound1_salaris_io": {
+            "peak_zone_key": io_mh_peak["key"],
+            "peak_r_mid_kpc": io_mh_peak["r_mid_kpc"],
+            "peak_rel_ring": io_mh_peak["rel_ring_yield_vs_solar"],
+            "bulge_rel_per_star": io_mh_bulge["rel_per_star_vs_solar"],
+            "outer_rel_per_star": io_mh_outer["rel_per_star_vs_solar"],
+            "outer_rel_ring": io_mh_outer["rel_ring_yield_vs_solar"],
+        },
         "bound2_nasa_teff": exo_teff,
         "bound2_hsu_brackets": hsu["upper_limit_brackets"],
         "bound2_hsu_spectral_types": hsu["exopag_spectral_types"],
+        "bound2_mr_scatter": {
+            "kepler_p50_small_base": kep["period_cuts"]["p_le_50d"]["small_r_le_2p5_bimodal"]["debiased_frac_ssto_impossible"],
+            "kepler_p50_small_scatter_0p25": kep["period_cuts"]["p_le_50d"]["small_r_le_2p5_bimodal"]["debiased_frac_ssto_impossible_scatter_0p25dex"],
+            "hsu_64d_small_base": hsu["regimes"]["fgk_0p5_64d_small_0p75_2p5"]["frac_ssto_impossible"],
+            "hsu_64d_small_scatter_0p25": hsu["regimes"]["fgk_0p5_64d_small_0p75_2p5"]["frac_ssto_impossible_scatter_0p25dex"],
+            "hsu_64d_rocky_base": hsu["regimes"]["fgk_0p5_64d_rocky_0p75_1p5"]["frac_ssto_impossible"],
+            "hsu_64d_rocky_scatter_0p25": hsu["regimes"]["fgk_0p5_64d_rocky_0p75_1p5"]["frac_ssto_impossible_scatter_0p25dex"],
+        },
         "bound2_two_sided_comparison": two_sided_planetary_window(),
         "bound2_gravity_loss_tw": {"small_ssto_imp_tw": tw_ssto_small, "rocky_ssto_imp_tw": tw_ssto_rocky},
         "bound3_seti_tradeoff": seti_grid,
         "bound3_seti_benchmarks": seti_upper_bound_limits(),
         "bound3_rate_degeneracy": rate_degeneracy,
         "bound_imf_horizon": imf_horizon_sensitivity(),
+        "joint_posterior": hypothesis_joint_posterior(),
     }

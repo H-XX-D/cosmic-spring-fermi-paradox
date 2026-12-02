@@ -38,7 +38,7 @@ VIZIER_APOGEE_URL = (
 VIZIER_GCS_URL = (
     "https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?"
     "-source=J/A+A/530/A138/catalog"
-    "&-out=%5BFe/H%5D,ageMLP&-out.max=unlimited"
+    "&-out=%5BFe/H%5D,%5Ba/Fe%5D,ageMLP&-out.max=unlimited"
 )
 
 NASA_TAP_QUERY = (
@@ -182,8 +182,15 @@ def parse_apogee_starhorse(tsv_path: str) -> dict:
     }
 
 
+def _salaris_mh(feh: np.ndarray, afe: np.ndarray) -> np.ndarray:
+    """Salaris, Chieffi & Straniero (1993) [alpha/Fe] -> total metallicity [M/H] calibration."""
+    afe_clip = np.clip(afe, -0.8, 1.0)
+    return feh + np.log10(0.638 * (10.0 ** afe_clip) + 0.362)
+
+
 def parse_casagrande_gcs(tsv_path: str) -> dict:
-    tb_list, feh_list = [], []
+    tb_list, feh_list, mh_list = [], [], []
+    n_with_alpha = 0
     total_rows = 0
     with open(tsv_path, "r", encoding="utf-8") as f:
         hdr = False
@@ -200,15 +207,28 @@ def parse_casagrande_gcs(tsv_path: str) -> dict:
                 continue
             total_rows += 1
             try:
-                feh, age = float(parts[0]), float(parts[1])
+                if len(parts) >= 3:
+                    feh = float(parts[0])
+                    age = float(parts[2])
+                    afe_s = parts[1].strip()
+                    afe = float(afe_s) if afe_s else None
+                else:
+                    feh, age = float(parts[0]), float(parts[1])
+                    afe = None
             except ValueError:
                 continue
             if 0.0 < age <= T_UNIVERSE_GYR:
                 tb_list.append(T_UNIVERSE_GYR - age)
                 feh_list.append(feh)
+                if afe is not None and -0.8 <= afe <= 0.8:
+                    n_with_alpha += 1
+                    mh_list.append(float(_salaris_mh(np.array([feh]), np.array([afe]))[0]))
+                else:
+                    mh_list.append(feh)
 
     tb_np = np.array(tb_list)
     feh_np = np.array(feh_list)
+    mh_np = np.array(mh_list)
     return {
         "source": "Casagrande et al. (2011), A&A 530, A138, VizieR J/A+A/530/A138/catalog",
         "doi": "10.26093/cds/vizier.35300138",
@@ -217,7 +237,9 @@ def parse_casagrande_gcs(tsv_path: str) -> dict:
         "raw_parsed_rows": total_rows,
         "quality_cuts": "0 < ageMLP <= 13.8 Gyr",
         "n_valid": int(len(tb_np)),
+        "n_with_alpha": n_with_alpha,
         "bins": compute_bins(tb_np, feh_np),
+        "bins_mh_salaris": compute_bins(tb_np, mh_np),
     }
 
 
@@ -364,6 +386,17 @@ def _weighted_launch_metrics(
 
     w = weights / np.sum(weights)
     dvs, p1, p3 = _eval_params(0.90, 3.45, 1.74, 1.58)
+    # 7-point Gauss-Hermite quadrature for intrinsic planet-to-planet M(R) scatter (0.25 dex)
+    gh_x, gh_w = np.polynomial.hermite.hermgauss(7)
+    gh_w_norm = gh_w / math.sqrt(math.pi)
+    base_m = np.where(rads <= 1.6 if not pure_rocky else np.ones_like(rads, dtype=bool), 0.90 * (rads ** 3.45), 1.74 * (rads ** 1.58))
+    scatter_ssto = np.zeros_like(rads)
+    for x_k, w_k in zip(gh_x, gh_w_norm):
+        m_k = base_m * (10.0 ** (math.sqrt(2.0) * 0.25 * float(x_k)))
+        dv_k = (11186.0 * np.sqrt(m_k / rads)) / math.sqrt(2.0) + 1500.0 * np.sqrt(m_k / (rads ** 2))
+        p1_k = np.array([_stage_payload(float(dv), 1) for dv in dv_k])
+        scatter_ssto += float(w_k) * (p1_k == 0.0)
+
     ssto_mc, e3_mc, p3_mc = [], [], []
     if rng is not None:
         for _ in range(n_mc):
@@ -384,6 +417,7 @@ def _weighted_launch_metrics(
         "unweighted_frac_below_earth_pay3": round(float(np.mean(p3 < earth_pay3)), 4),
         "unweighted_frac_below_3pct_pay3": round(float(np.mean(p3 < 0.03)), 4),
         "debiased_frac_ssto_impossible": round(float(np.sum(w * (p1 == 0.0))), 4),
+        "debiased_frac_ssto_impossible_scatter_0p25dex": round(float(np.sum(w * scatter_ssto)), 4),
         "debiased_frac_below_earth_pay3": round(float(np.sum(w * (p3 < earth_pay3))), 4),
         "debiased_frac_below_3pct_pay3": round(float(np.sum(w * (p3 < 0.03))), 4),
         "debiased_ssto_p16_p84": [round(float(np.percentile(ssto_mc, 16)), 4), round(float(np.percentile(ssto_mc, 84)), 4)] if ssto_mc else None,
@@ -454,17 +488,25 @@ def parse_apogee_astronn_radial(fits_path: str) -> dict:
         galr = np.asarray(d["galr"], dtype=float)
         galz = np.asarray(d["galz"], dtype=float)
         feh = np.asarray(d["FE_H"], dtype=float)
+        mgh = np.asarray(d["MG_H"], dtype=float)
+        sih = np.asarray(d["SI_H"], dtype=float)
         feh_err = np.asarray(d["FE_H_ERR"], dtype=float)
         logg = np.asarray(d["LOGG"], dtype=float)
+
+    afe_raw = 0.5 * ((mgh - feh) + (sih - feh))
+    afe_valid = np.where(np.isfinite(afe_raw), afe_raw, 0.0)
+    mh_salaris = _salaris_mh(feh, afe_valid)
 
     def _bin_zones(mask: np.ndarray, include_bins: bool = True) -> list[dict]:
         tb = T_UNIVERSE_GYR - age[mask]
         feh_c = feh[mask]
+        mh_c = mh_salaris[mask]
         galr_c = galr[mask]
         out = []
         for key, label, rlo, rhi, rmid in radial_zones:
             mz = (galr_c >= rlo) & (galr_c < rhi)
             z_arr = 10.0 ** feh_c[mz]
+            zmh_arr = 10.0 ** mh_c[mz]
             row = {
                 "key": key,
                 "label": label,
@@ -475,10 +517,13 @@ def parse_apogee_astronn_radial(fits_path: str) -> dict:
                 "feh_p16": round(float(np.percentile(feh_c[mz], 16)), 4),
                 "feh_p50": round(float(np.median(feh_c[mz])), 4),
                 "feh_p84": round(float(np.percentile(feh_c[mz], 84)), 4),
+                "mh_salaris_p50": round(float(np.median(mh_c[mz])), 4),
                 "frac_above_zcrit_all": round(float(np.mean(z_arr >= 0.38)), 4),
+                "frac_above_zcrit_mh_all": round(float(np.mean(zmh_arr >= 0.38)), 4),
             }
             if include_bins:
                 row["bins"] = compute_bins(tb[mz], feh_c[mz])
+                row["bins_mh_salaris"] = compute_bins(tb[mz], mh_c[mz])
             out.append(row)
         return out
 
@@ -578,11 +623,34 @@ def parse_hsu2019_fgk(tar_path: str) -> dict:
     earth_dv = 11186.0 / math.sqrt(2.0) + 1500.0
     earth_pay3 = _stage_payload(earth_dv, 3)
 
-    def _cell_fractions(rlo: float, rhi: float, pure_rocky: bool, smooth_blend: bool = False) -> tuple[float, float, float, float]:
+    def _cell_fractions(
+        rlo: float,
+        rhi: float,
+        pure_rocky: bool,
+        smooth_blend: bool = False,
+        sigma_log10m: float = 0.0,
+    ) -> tuple[float, float, float, float]:
         """Return (f_ssto_imp, f_below_earth_pay3, f_below_3pct_pay3, f_two_sided_rocky_ssto_ok)."""
         rs = np.linspace(rlo, rhi, 25)
         m_rock = 0.90 * (rs ** 3.45)
         m_vol = 1.74 * (rs ** 1.58)
+        if sigma_log10m > 0.0:
+            # 7-point Gauss-Hermite quadrature for intrinsic planet-to-planet scatter
+            gh_x, gh_w = np.polynomial.hermite.hermgauss(7)
+            gh_w_norm = gh_w / math.sqrt(math.pi)
+            base_m = np.where(pure_rocky | (rs <= 1.6), m_rock, m_vol)
+            f_ssto_acc, f_e3_acc, f_3p_acc, f_gold_acc = 0.0, 0.0, 0.0, 0.0
+            rocky_mask = (rs <= 1.6) if not pure_rocky else np.ones_like(rs, dtype=bool)
+            for x_k, w_k in zip(gh_x, gh_w_norm):
+                m_k = base_m * (10.0 ** (math.sqrt(2.0) * sigma_log10m * float(x_k)))
+                dvs_k = (11186.0 * np.sqrt(m_k / rs)) / math.sqrt(2.0) + 1500.0 * np.sqrt(m_k / (rs ** 2))
+                p1_k = np.array([_stage_payload(float(dv), 1) for dv in dvs_k])
+                p3_k = np.array([_stage_payload(float(dv), 3) for dv in dvs_k])
+                f_ssto_acc += float(w_k) * float(np.mean(p1_k == 0.0))
+                f_e3_acc += float(w_k) * float(np.mean(p3_k < earth_pay3))
+                f_3p_acc += float(w_k) * float(np.mean(p3_k < 0.03))
+                f_gold_acc += float(w_k) * float(np.mean(rocky_mask & (rs >= 0.80) & (m_k >= 0.50) & (p1_k > 0.0)))
+            return f_ssto_acc, f_e3_acc, f_3p_acc, f_gold_acc
         if smooth_blend and not pure_rocky:
             # Smooth compositional mixture across Rogers (2015) / Fulton+2017 transition 1.4-1.8 R_E
             w_rock = np.clip((1.8 - rs) / 0.4, 0.0, 1.0)
@@ -609,14 +677,16 @@ def parse_hsu2019_fgk(tar_path: str) -> dict:
     def _eval_window(row_list: list[tuple], plo_min: float, phi_max: float, rmin: float, rmax: float, pure_rocky: bool) -> dict:
         sub = [x for x in row_list if x[0] >= plo_min and x[1] <= phi_max and x[2] >= rmin and x[3] <= rmax]
         tot_rate = sum(0.0 if x[7] else x[4] for x in sub)
-        w_ssto, w_ssto_smooth, w_e3, w_3p, w_gold = 0.0, 0.0, 0.0, 0.0, 0.0
+        w_ssto, w_ssto_smooth, w_ssto_scat, w_e3, w_3p, w_gold = 0.0, 0.0, 0.0, 0.0, 0.0, 0.0
         for _, _, rlo, rhi, rate, _, _, is_ul in sub:
             if is_ul or rate <= 0.0:
                 continue
-            f_ssto, f_e3, f_3p, f_gold = _cell_fractions(rlo, rhi, pure_rocky, smooth_blend=False)
-            f_ssto_sm, _, _, _ = _cell_fractions(rlo, rhi, pure_rocky, smooth_blend=True)
+            f_ssto, f_e3, f_3p, f_gold = _cell_fractions(rlo, rhi, pure_rocky, smooth_blend=False, sigma_log10m=0.0)
+            f_ssto_sm, _, _, _ = _cell_fractions(rlo, rhi, pure_rocky, smooth_blend=True, sigma_log10m=0.0)
+            f_ssto_sc, _, _, _ = _cell_fractions(rlo, rhi, pure_rocky, smooth_blend=False, sigma_log10m=0.25)
             w_ssto += rate * f_ssto
             w_ssto_smooth += rate * f_ssto_sm
+            w_ssto_scat += rate * f_ssto_sc
             w_e3 += rate * f_e3
             w_3p += rate * f_3p
             w_gold += rate * f_gold
@@ -624,6 +694,7 @@ def parse_hsu2019_fgk(tar_path: str) -> dict:
             "occ_per_fgk_star": round(tot_rate, 4),
             "frac_ssto_impossible": round(w_ssto / tot_rate, 4) if tot_rate > 0 else 0.0,
             "frac_ssto_impossible_smooth_blend": round(w_ssto_smooth / tot_rate, 4) if tot_rate > 0 else 0.0,
+            "frac_ssto_impossible_scatter_0p25dex": round(w_ssto_scat / tot_rate, 4) if tot_rate > 0 else 0.0,
             "frac_below_earth_pay3": round(w_e3 / tot_rate, 4) if tot_rate > 0 else 0.0,
             "frac_below_3pct_pay3": round(w_3p / tot_rate, 4) if tot_rate > 0 else 0.0,
             "frac_two_sided_rocky_ssto_goldilocks": round(w_gold / tot_rate, 4) if tot_rate > 0 else 0.0,
@@ -693,13 +764,19 @@ def parse_hsu2019_fgk(tar_path: str) -> dict:
         }
 
     spectral_out = {}
+    insol_hz_periods = {"type_f": (320.0, 640.0), "type_g": (160.0, 640.0), "type_k": (80.0, 320.0)}
     for sp_name, col_idx in [("type_f", 2), ("type_g", 3), ("type_k", 4)]:
         sp_rows = exopag_cols[col_idx]
+        hz_p0, hz_p1 = insol_hz_periods[sp_name]
         spectral_out[sp_name] = {
             "p_10_80d_small_0p67_2p25": _eval_bracket(sp_rows, 10.0, 80.0, 0.67, 2.25, False),
             "p_10_320d_small_0p67_2p25": _eval_bracket(sp_rows, 10.0, 320.0, 0.67, 2.25, False),
             "p_10_320d_rocky_0p67_1p50": _eval_bracket(sp_rows, 10.0, 320.0, 0.67, 1.50, True),
             "p_80_320d_hz_small_0p67_2p25": _eval_bracket(sp_rows, 80.0, 320.0, 0.67, 2.25, False),
+            "insol_matched_hz_small_0p67_2p25": {
+                "period_range_d": [hz_p0, hz_p1],
+                **_eval_bracket(sp_rows, hz_p0, hz_p1, 0.67, 2.25, False),
+            },
         }
 
     return {
