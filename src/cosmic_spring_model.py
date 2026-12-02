@@ -284,12 +284,8 @@ def grimaldi_galactic_coverage(
     """Stationary thin-disk EM shell intersection metrics (Grimaldi 2017; Grimaldi & Marcy 2018).
 
     Each transmitter active for duration L sweeps a light shell of radial thickness c*L
-    through the Galactic disk. For emitters distributed across the disk volume V_gal,
-    the expected number of shells currently intersecting Earth within flux horizon
-    r_det_ly is N_det = rate_per_yr * lifetime_yr * (V_slab(r_det_ly) / V_gal), and
-    P(>=1 intersecting shell) = 1 - exp(-N_det). Note that inside the Milky Way
-    (crossing time <= 10^5 yr), L and r_det dominate detectability rather than light
-    delay unless the stellar/technological birth ramp changes on <= 10^5 yr scales.
+    through the Galactic disk. For emitters distributed uniformly across disk volume V_gal,
+    N_det = rate_per_yr * lifetime_yr * (V_slab(r_det_ly) / V_gal).
     """
     v_gal = math.pi * (r_gal_ly ** 2) * disk_thickness_ly
     v_det = min(slab_intersection_volume(r_det_ly, disk_thickness_ly), v_gal)
@@ -306,6 +302,60 @@ def grimaldi_galactic_coverage(
         "n_active_galaxy": n_active_galaxy,
         "n_detectable": n_detectable,
         "p_at_least_one": p_at_least_one,
+    }
+
+
+def grimaldi_exponential_disk_coverage(
+    rate_per_yr: float,
+    mean_eff_lifetime_yr: float,
+    r_det_ly: float,
+    r_sun_kpc: float = 8.2,
+    r_scale_kpc: float = 2.6,
+    r_gal_kpc: float = 16.0,
+    disk_thickness_ly: float = 1000.0,
+) -> dict:
+    """Exponential thin-disk Sigma(R) ~ exp(-R/R_d) shell intersection centered on Solar Circle.
+
+    Replaces uniform-disk geometry with direct 2D polar integration of an exponential stellar
+    disk (Bland-Hawthorn & Gerhard 2016) intersected by a vertical slab of thickness H.
+    """
+    r_det_kpc = r_det_ly / 3261.56
+    h_kpc = disk_thickness_ly / 3261.56
+    r_grid = np.linspace(0.05, r_gal_kpc, 220)
+    dr = float(r_grid[1] - r_grid[0])
+    th_grid = np.linspace(0.0, math.pi, 180)
+    dth = float(th_grid[1] - th_grid[0])
+    R_M, TH_M = np.meshgrid(r_grid, th_grid, indexing="ij")
+    sigma_w = R_M * np.exp(-R_M / r_scale_kpc)
+    d_proj = np.sqrt(R_M ** 2 + r_sun_kpc ** 2 - 2.0 * R_M * r_sun_kpc * np.cos(TH_M))
+    inside_proj = d_proj < r_det_kpc
+    z_chord = np.where(inside_proj, 2.0 * np.sqrt(np.maximum(r_det_kpc ** 2 - d_proj ** 2, 0.0)), 0.0)
+    vert_frac = np.minimum(1.0, z_chord / h_kpc)
+    geom_frac = float(np.sum(sigma_w * vert_frac * dr * dth) / np.sum(sigma_w * dr * dth))
+    n_detectable = rate_per_yr * mean_eff_lifetime_yr * geom_frac
+    return {
+        "r_det_ly": r_det_ly,
+        "geom_frac_exp": geom_frac,
+        "n_detectable_exp": n_detectable,
+        "p_at_least_one_exp": 1.0 - math.exp(-n_detectable),
+    }
+
+
+def lifetime_tail_escape_bound(
+    rate_per_yr: float = 1.0e-4,
+    l_trap_yr: float = 500.0,
+    l_post_yr: float = 1.0e7,
+    max_active_mw_95: float = 3.00,
+) -> dict:
+    """Upper bound on p_esc * eta_leak given Poisson mean E[L_eff] constraint N_dot * E[L_eff] <= C_95."""
+    mean_l_max = max_active_mw_95 / rate_per_yr
+    p_eta_max = max(0.0, (mean_l_max - l_trap_yr) / (l_post_yr - l_trap_yr))
+    return {
+        "rate_per_yr": rate_per_yr,
+        "l_trap_yr": l_trap_yr,
+        "l_post_yr": l_post_yr,
+        "mean_l_max_yr": mean_l_max,
+        "max_p_esc_times_eta_leak": p_eta_max,
     }
 
 
@@ -387,6 +437,7 @@ def compute_emergence_curve(
     sigma_bio: float = 0.35,
     sfh_mode: str = "madau_dickinson",
     lgrb_survival_5gyr: float | None = 0.50,
+    jensen_scatter_corr: bool = False,
 ) -> dict:
     """Evaluate strictly causal emergence convolution dN/dt and cumulative fraction."""
     dt = float(t_grid[1] - t_grid[0])
@@ -400,10 +451,21 @@ def compute_emergence_curve(
 
     z_track = evaluate_metallicity_track(t_grid, z_source=z_source)
     z50 = z_track["z50"]
+    z16 = z_track["z16"]
+    z84 = z_track["z84"]
     f_rocky = z_track["f_rocky"]
 
+    # Couple hazard consistently to the chosen SFH mode and optionally apply exact
+    # log-normal Jensen scatter correction <Z^-1.5> = Z50^-1.5 * exp(1.125 * sigma_lnZ^2).
+    idx_now_ref = int(np.argmin(np.abs(t_grid - T_TODAY_GYR)))
+    sfh_norm = sfh / max(float(sfh[idx_now_ref]), 1e-12)
+    if jensen_scatter_corr and len(z_track["bins"]) > 0:
+        sigma_ln = np.log(np.maximum(z84, 1e-4) / np.maximum(z16, 1e-4)) / 2.0
+        jensen_fac = np.exp(1.125 * np.minimum(sigma_ln, 1.0) ** 2)
+    else:
+        jensen_fac = np.ones_like(z50)
     raw_haz = np.array(
-        [(psi_madau_dickinson(float(x)) / 0.015) * (0.35 / max(float(zv), 0.05)) ** 1.5 for x, zv in zip(opz, z50)]
+        [float(sn) * ((0.35 / max(float(zv), 0.05)) ** 1.5) * float(jf) for sn, zv, jf in zip(sfh_norm, z50, jensen_fac)]
     )
     if lgrb_survival_5gyr is None:
         lam = 0.0
@@ -457,6 +519,11 @@ def multistage_payload_fraction(delta_v_m_s: float, n_stages: int, eps: float = 
         return 0.0
     per_stage = (1.0 - eps * r_stage) / (r_stage * (1.0 - eps))
     return float(per_stage ** n_stages)
+
+
+def infinite_stage_payload_fraction(delta_v_m_s: float, eps: float = STAGE_INERT_FRAC, ve: float = VE_HYDROLOX_M_S) -> float:
+    """Exact N -> infinity Tsiolkovsky upper bound: exp(-delta_v / ((1 - eps) * ve))."""
+    return float(math.exp(-delta_v_m_s / ((1.0 - eps) * ve)))
 
 
 def compute_exoplanet_catalog() -> list[dict]:

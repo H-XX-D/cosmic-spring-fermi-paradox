@@ -50,7 +50,7 @@ def run_checks() -> bool:
     assert 9.0 <= ap_md["t_peak_rate"] <= 10.5
     assert 0.50 <= ap_md["cum_today"] <= 0.65
     assert 4.0 <= gcs_md["t10_rate"] <= 5.0
-    assert ap_mw["t_peak_rate"] > 15.0 and ap_mw["cum_today"] < 0.35
+    assert ap_mw["t_peak_rate"] > 15.0 and 0.35 < ap_mw["cum_today"] < 0.50
     assert toy_md["t10_rate"] > 8.0 and toy_md["noon_hazard_ratio"] > 200.0
     print(
         f"  [ok] [EMPIRICAL CONVOLUTION] APOGEE+Gaia MD14: t10={ap_md['t10_rate']:.2f} Gyr, "
@@ -182,6 +182,25 @@ def run_checks() -> bool:
     print(
         f"  [ok] [BIO SWEEP & SETI] Cum today span={min(cums)*100:.1f}%--{max(cums)*100:.1f}%; "
         f"Price+2020 f95<{price['f95_upper']*100:.2f}%: PASS"
+    )
+    passes += 1
+
+    # 11. Referee Audit: Jensen Scatter, Quieter LGRB Bound, N->inf Propulsion & Exp Disk Shell
+    total += 1
+    ap_jen = csm.compute_emergence_curve(t, z_source="apogee_gaia", sfh_mode="madau_dickinson", lgrb_survival_5gyr=0.50, jensen_scatter_corr=True)
+    ap_q90 = csm.compute_emergence_curve(t, z_source="apogee_gaia", sfh_mode="madau_dickinson", lgrb_survival_5gyr=0.90, jensen_scatter_corr=True)
+    assert ap_jen["noon_hazard_ratio"] > ap_md["noon_hazard_ratio"]
+    assert ap_q90["cum_today"] > 0.70
+    assert csm.infinite_stage_payload_fraction(16283.0) < 0.025
+    exp_5k = csm.grimaldi_exponential_disk_coverage(1.0, 1.0, 5000.0)["geom_frac_exp"]
+    uni_5k = csm.grimaldi_galactic_coverage(1.0, 1.0, 5000.0)["geom_frac"]
+    assert 0.75 <= (exp_5k / uni_5k) <= 1.25
+    tail = csm.lifetime_tail_escape_bound()
+    assert tail["max_p_esc_times_eta_leak"] < 0.004
+    print(
+        f"  [ok] [REFEREE AUDIT] Jensen noon={ap_jen['noon_hazard_ratio']:.1f}x, Quiet-LGRB cum={ap_q90['cum_today']*100:.1f}%, "
+        f"LHS1140 N->inf={csm.infinite_stage_payload_fraction(16283.0)*100:.2f}%, "
+        f"exp/uni(5kly)={exp_5k/uni_5k:.2f}x, p*eta<{tail['max_p_esc_times_eta_leak']*100:.2f}%: PASS"
     )
     passes += 1
 
