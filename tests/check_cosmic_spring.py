@@ -71,19 +71,19 @@ def run_checks() -> bool:
     print(f"  [ok] [LGRB FILTER] 4-Gyr survival: t=2->6 Gyr = {p_surv_early:.3f} vs Earth = {p_surv_earth:.3f}: PASS")
     passes += 1
 
-    # 4. Multi-stage LEO Rocket Trap
+    # 4. Multi-stage LEO Rocket Trap (Earth baseline vs confirmed NASA LHS 1140 b)
     total += 1
-    cat = {p["name"]: p for p in csm.compute_exoplanet_catalog()}
-    earth = cat["Earth"]
-    koi87 = cat["KOI-87 (Super-Earth)"]
+    earth = csm.earth_baseline()
+    nasa_tmp = {p["name"]: p for p in csm.load_nasa_exoplanets()["temperate_small_planets"]}
+    lhs = nasa_tmp["LHS 1140 b"]
     assert earth["ssto_leo_pay_frac"] > 0.03
-    assert koi87["ssto_leo_pay_frac"] == 0.0
+    assert lhs["ssto_frac"] == 0.0
     assert 0.08 <= earth["three_stage_leo_pay_frac"] <= 0.10
-    assert 0.02 <= koi87["three_stage_leo_pay_frac"] <= 0.04
+    assert 0.01 <= lhs["pay3_frac"] <= 0.02
     print(
         f"  [ok] [ROCKET TRAP] 3-stage LEO: Earth={earth['three_stage_leo_pay_frac']*100:.2f}% "
-        f"({earth['glow_to_payload_3stg']:.0f}:1) vs KOI-87={koi87['three_stage_leo_pay_frac']*100:.2f}% "
-        f"({koi87['glow_to_payload_3stg']:.0f}:1): PASS"
+        f"({earth['glow_to_payload_3stg']:.0f}:1) vs LHS 1140 b={lhs['pay3_frac']*100:.2f}% "
+        f"({1.0/lhs['pay3_frac']:.0f}:1): PASS"
     )
     passes += 1
 
@@ -220,6 +220,23 @@ def run_checks() -> bool:
     print(
         f"  [ok] [HSU+2019 & HORIZON] FGK<=64d MES-corr SSTO imp: small={fgk_64_s['frac_ssto_impossible']*100:.1f}%, "
         f"rocky={fgk_64_r['frac_ssto_impossible']*100:.1f}%; MW 60Gyr cum={ha[1]['mw_disk_cum_today']*100:.1f}%: PASS"
+    )
+    passes += 1
+
+    # 13. Chabrier IMF Weighting (G/K vs Loeb M-dwarf persistence) & Two-Sided Goldilocks Window
+    total += 1
+    t60 = np.linspace(0.1, 60.0, 1200)
+    imf_gk = csm.imf_weighted_emergence_curve(t60, f_mdwarf_surv=0.0, loeb_persistent=False)
+    imf_loeb_off = csm.imf_weighted_emergence_curve(t60, f_mdwarf_surv=0.0, loeb_persistent=True)
+    imf_loeb_on = csm.imf_weighted_emergence_curve(t60, f_mdwarf_surv=1.0, loeb_persistent=True)
+    assert imf_loeb_on["t_peak_rate"] > 40.0 and imf_loeb_off["t_peak_rate"] < 26.0
+    assert imf_gk["cum_today"] > 0.45 and imf_loeb_on["cum_today"] < 0.15
+    gold = csm.two_sided_planetary_window()
+    assert gold["n_below_floor"] == 5 and gold["n_ssto_goldilocks"] == 19
+    assert 0.05 < gold["frac_ssto_goldilocks"] < 0.12
+    print(
+        f"  [ok] [IMF & GOLDILOCKS] 60Gyr peak: G/K-clock={imf_gk['t_peak_rate']:.2f} Gyr vs Loeb M-active={imf_loeb_on['t_peak_rate']:.1f} Gyr; "
+        f"2-sided SSTO Goldilocks={gold['n_ssto_goldilocks']}/{gold['n_small']} ({gold['frac_ssto_goldilocks']*100:.1f}%): PASS"
     )
     passes += 1
 

@@ -569,27 +569,136 @@ def earth_baseline() -> dict:
     }
 
 
-def compute_exoplanet_catalog() -> list[dict]:
-    """Compute realistic 3-stage LEO metrics alongside SSTO limits for catalog targets."""
-    targets = [
-        {"name": "KOI-314c", "mass": 1.01, "radius": 1.61, "v_esc": 8870.0, "type": "Low-g sub-Earth"},
-        {"name": "Earth", "mass": 1.00, "radius": 1.00, "v_esc": 11186.0, "type": "Rocky terrestrial"},
-        {"name": "Kepler-452b", "mass": 3.29, "radius": 1.63, "v_esc": 15890.0, "type": "Super-Earth"},
-        {"name": "KOI-87 (Super-Earth)", "mass": 3.00, "radius": 1.40, "v_esc": 16400.0, "type": "Super-Earth"},
-        {"name": "Kepler-22b (sub-Neptune)", "mass": 9.10, "radius": 2.38, "v_esc": 21900.0, "type": "Probable sub-Neptune"},
+def two_sided_planetary_window(
+    m_floor_earth: float = 0.50,
+    r_floor_earth: float = 0.80,
+    pay3_floor: float = 0.03,
+) -> dict:
+    """Two-sided planetary Goldilocks window on empirical NASA ps small planets.
+
+    Enforces BOTH a lower atmospheric/tectonic/dynamo retention floor
+    (M >= m_floor_earth, R >= r_floor_earth; Zahnle & Catling 2017) AND upper
+    chemical launch / compositional walls (SSTO feasible or 3-stg >= pay3_floor
+    within R <= 1.6 R_Earth rocky regime).
+    """
+    nasa = load_nasa_exoplanets()
+    small = nasa["small_planets"]
+    n_tot = len(small)
+    above_floor = [p for p in small if p["mass_earth"] >= m_floor_earth and p["rad_earth"] >= r_floor_earth]
+    rocky_above_floor = [p for p in above_floor if p["rad_earth"] <= 1.6]
+    ssto_goldilocks = [p for p in rocky_above_floor if p["ssto_frac"] > 0.0]
+    pay3_goldilocks = [p for p in rocky_above_floor if p["pay3_frac"] >= pay3_floor]
+    earth_like_goldilocks = [
+        p for p in rocky_above_floor if p["pay3_frac"] >= earth_baseline()["three_stage_leo_pay_frac"]
     ]
-    for p in targets:
-        g_rel = p["mass"] / (p["radius"] ** 2)
-        v_orb = p["v_esc"] / math.sqrt(2.0)
-        dv_leo = v_orb + 1500.0 * math.sqrt(g_rel)
-        pay_1stg_leo = multistage_payload_fraction(dv_leo, 1)
-        pay_3stg_leo = multistage_payload_fraction(dv_leo, 3)
-        p.update({
-            "g_rel": g_rel,
-            "v_orb": v_orb,
-            "dv_leo": dv_leo,
-            "ssto_leo_pay_frac": pay_1stg_leo,
-            "three_stage_leo_pay_frac": pay_3stg_leo,
-            "glow_to_payload_3stg": (1.0 / pay_3stg_leo) if pay_3stg_leo > 0 else float("inf"),
-        })
-    return targets
+    return {
+        "n_small": n_tot,
+        "m_floor_earth": m_floor_earth,
+        "r_floor_earth": r_floor_earth,
+        "n_above_floor": len(above_floor),
+        "n_below_floor": n_tot - len(above_floor),
+        "n_rocky_above_floor": len(rocky_above_floor),
+        "n_ssto_goldilocks": len(ssto_goldilocks),
+        "frac_ssto_goldilocks": len(ssto_goldilocks) / float(n_tot),
+        "n_pay3_3pct_goldilocks": len(pay3_goldilocks),
+        "frac_pay3_3pct_goldilocks": len(pay3_goldilocks) / float(n_tot),
+        "n_earth_pay3_goldilocks": len(earth_like_goldilocks),
+        "frac_earth_pay3_goldilocks": len(earth_like_goldilocks) / float(n_tot),
+    }
+
+
+def chabrier_imf_grid(m_min: float = 0.08, m_max: float = 3.0, n_pts: int = 240) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Chabrier (2003) PASP 115, 763 Galactic-disk single-star IMF and MS lifetimes.
+
+    Returns (masses_sun, dN_dlnM_norm, tau_ms_gyr) with d(ln M) integration weights.
+    """
+    lnm = np.linspace(math.log(m_min), math.log(m_max), n_pts)
+    m = np.exp(lnm)
+    a_log = math.exp(-((math.log(1.0) - math.log(0.079)) ** 2) / (2.0 * (0.69 ** 2)))
+    xi = np.where(
+        m <= 1.0,
+        np.exp(-((lnm - math.log(0.079)) ** 2) / (2.0 * (0.69 ** 2))),
+        a_log * (m ** -1.3),
+    )
+    xi = xi / float(np.trapezoid(xi, lnm))
+    tau_ms = 10.0 * (m ** -2.5)
+    return m, xi, tau_ms
+
+
+def imf_weighted_emergence_curve(
+    t_grid: np.ndarray,
+    z_source: str = "apogee_gaia",
+    sfh_mode: str = "madau_dickinson",
+    f_mdwarf_surv: float = 0.0,
+    lgrb_survival_5gyr: float | None = 0.50,
+    mu_bio: float = 4.0,
+    sigma_bio: float = 0.35,
+    loeb_persistent: bool = False,
+) -> dict:
+    """Convolve star formation with Chabrier (2003) IMF stellar lifetimes tau_MS(M) ~ 10 M^-2.5 Gyr.
+
+    - Stars with M < 0.50 M_sun are weighted by M-dwarf survival f_mdwarf_surv
+      (0.0 = Luger & Barnes 2015 runaway photolysis/flare sterilization; 1.0 = Loeb+2016 active).
+    - If loeb_persistent=False, applies baseline Earth-like biological emergence kernel K_bio(dt)
+      truncated cleanly when dt > tau_MS(M) (ruling out short-lived >1.25 M_sun hosts).
+    - If loeb_persistent=True, applies a uniform rate over all habitable MS age 1 < dt <= tau_MS(M)
+      to test Loeb et al. (2016) late-time M-dwarf dominance explicitly.
+    """
+    dt = float(t_grid[1] - t_grid[0])
+    opz = np.array([t_to_one_plus_z(float(tv)) for tv in t_grid])
+    sfh = np.array(
+        [psi_madau_dickinson(float(x)) for x in opz]
+        if sfh_mode == "madau_dickinson"
+        else [sfh_milky_way_disk(float(tv)) for tv in t_grid]
+    )
+    z_track = evaluate_metallicity_track(t_grid, z_source=z_source)
+    z50, f_rocky = z_track["z50"], z_track["f_rocky"]
+    idx_now = int(np.argmin(np.abs(t_grid - T_TODAY_GYR)))
+    sfh_norm = sfh / max(float(sfh[idx_now]), 1e-12)
+    raw_haz = np.array([float(sn) * ((0.35 / max(float(zv), 0.05)) ** 1.5) for sn, zv in zip(sfh_norm, z50)])
+    if lgrb_survival_5gyr is None:
+        lam = 0.0
+    else:
+        mask_5 = (t_grid >= 8.8) & (t_grid <= T_TODAY_GYR)
+        lam = -math.log(lgrb_survival_5gyr) / float(np.trapezoid(raw_haz[mask_5], t_grid[mask_5]))
+    haz = lam * raw_haz
+    cum_haz = np.concatenate([[0.0], np.cumsum(0.5 * (haz[:-1] + haz[1:]) * dt)])
+
+    m_grid, xi_imf, tau_ms = chabrier_imf_grid()
+    lnm = np.log(m_grid)
+    w_star = np.where(m_grid < 0.50, f_mdwarf_surv, 1.0) * xi_imf
+
+    # Precompute effective IMF-gated biological kernel on dt_vals = t_grid - t_grid[0]
+    dt_vals = t_grid - t_grid[0]
+    kern_imf = np.zeros_like(dt_vals)
+    for k, dv in enumerate(dt_vals):
+        if dv <= 1.0:
+            continue
+        alive = tau_ms >= dv
+        frac_alive = float(np.trapezoid(w_star * alive, lnm))
+        if loeb_persistent:
+            kern_imf[k] = frac_alive
+        else:
+            kern_imf[k] = biological_kernel(float(dv), mu_bio, sigma_bio) * frac_alive
+
+    rate_raw = np.zeros_like(t_grid)
+    for i in range(1, len(t_grid)):
+        p_surv = np.exp(-(cum_haz[i] - cum_haz[:i]))
+        rate_raw[i] = float(np.sum(sfh[:i] * f_rocky[:i] * p_surv * kern_imf[i - np.arange(i)] * dt))
+
+    cum_raw = np.concatenate([[0.0], np.cumsum(0.5 * (rate_raw[:-1] + rate_raw[1:]) * dt)])
+    cum_norm = cum_raw / float(cum_raw[-1]) if cum_raw[-1] > 0 else cum_raw
+    max_r = float(np.max(rate_raw))
+    rate_norm = rate_raw / max_r if max_r > 0 else rate_raw
+    return {
+        "f_mdwarf_surv": f_mdwarf_surv,
+        "loeb_persistent": loeb_persistent,
+        "rate_raw": rate_raw,
+        "rate_norm": rate_norm,
+        "cum_norm": cum_norm,
+        "cum_today": float(cum_norm[idx_now]),
+        "rate_today_raw": float(rate_raw[idx_now]),
+        "t10_rate": float(t_grid[np.where(rate_norm >= 0.10)[0][0]]) if max_r > 0 else 0.0,
+        "t50_rate": float(t_grid[np.where(rate_norm >= 0.50)[0][0]]) if max_r > 0 else 0.0,
+        "t_peak_rate": float(t_grid[int(np.argmax(rate_norm))]),
+    }
