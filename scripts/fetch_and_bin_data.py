@@ -1,23 +1,28 @@
 #!/usr/bin/env python3
-"""Fetch and bin real Milky Way age-metallicity catalogs from VizieR.
+"""Fetch and process empirical Milky Way stellar and NASA Exoplanet Archive datasets.
 
 Sources:
   1. Queiroz et al. (2023), A&A 673, A155 (VizieR J/A+A/673/A155/apogee17):
      StarHorse Bayesian ages, metallicities, and distances for APOGEE DR17 + Gaia EDR3.
   2. Casagrande et al. (2011), A&A 530, A138 (VizieR J/A+A/530/A138/catalog):
      Geneva-Copenhagen Survey (GCS) solar-neighborhood FGK stars.
+  3. NASA Exoplanet Archive Planetary Systems (`ps`, `default_flag=1`) via IPAC TAP:
+     Confirmed exoplanets with >=3-sigma measured mass & radius (no upper limits,
+     bulk density <= 20 g/cm^3).
 
-Writes compact binned JSON tables under ``data/`` so the modeling and test suite
-run deterministically offline while preserving full catalog provenance.
+Writes compact JSON tables under ``data/`` with raw-file SHA-256 checksums so all
+modeling, plotting, and tests execute deterministically offline.
 """
 
 from __future__ import annotations
 
 import argparse
+import csv
 import hashlib
 import json
 import math
 import os
+import urllib.parse
 import urllib.request
 import numpy as np
 
@@ -34,8 +39,24 @@ VIZIER_GCS_URL = (
     "&-out=%5BFe/H%5D,ageMLP&-out.max=unlimited"
 )
 
+NASA_TAP_QUERY = (
+    "select pl_name,hostname,pl_rade,pl_radeerr1,pl_radeerr2,"
+    "pl_bmasse,pl_bmasseerr1,pl_bmasseerr2,pl_bmasselim,pl_bmassprov,"
+    "pl_dens,pl_eqt,pl_insol,st_met,st_age,discoverymethod "
+    "from ps where default_flag=1 and pl_rade is not null and pl_bmasse is not null "
+    "and pl_rade > 0 and pl_bmasse > 0 and (pl_bmasselim = 0 or pl_bmasselim is null)"
+)
+NASA_TAP_URL = (
+    "https://exoplanetarchive.ipac.caltech.edu/TAP/sync?"
+    + urllib.parse.urlencode({"query": NASA_TAP_QUERY, "format": "csv"})
+)
+
 T_UNIVERSE_GYR = 13.80
 R_SUN_KPC = 8.20
+
+G0_M_S2 = 9.80665
+VE_HYDROLOX_M_S = 450.0 * G0_M_S2
+STAGE_INERT_FRAC = 0.08
 
 
 def sha256_file(path: str) -> str:
@@ -47,7 +68,7 @@ def sha256_file(path: str) -> str:
 
 
 def download(url: str, dest: str) -> None:
-    req = urllib.request.Request(url, headers={"User-Agent": "cosmic-spring-pipeline/1.0"})
+    req = urllib.request.Request(url, headers={"User-Agent": "cosmic-spring-pipeline/1.1"})
     with urllib.request.urlopen(req, timeout=120) as resp, open(dest, "wb") as out:
         out.write(resp.read())
 
@@ -177,38 +198,148 @@ def parse_casagrande_gcs(tsv_path: str) -> dict:
     }
 
 
+def _stage_payload(delta_v_m_s: float, n_stages: int) -> float:
+    r_stage = math.exp((delta_v_m_s / n_stages) / VE_HYDROLOX_M_S)
+    if STAGE_INERT_FRAC * r_stage >= 1.0:
+        return 0.0
+    per_stage = (1.0 - STAGE_INERT_FRAC * r_stage) / (r_stage * (1.0 - STAGE_INERT_FRAC))
+    return float(per_stage ** n_stages)
+
+
+def _subset_launch_summary(sub: list[dict], earth_pay3: float) -> dict:
+    dvs = np.array([p["dv_leo_km_s"] for p in sub], dtype=float)
+    p3s = np.array([p["pay3_frac"] for p in sub], dtype=float)
+    ssto = np.array([p["ssto_frac"] for p in sub], dtype=float)
+    return {
+        "n": len(sub),
+        "dv_leo_p16_km_s": round(float(np.percentile(dvs, 16)), 3),
+        "dv_leo_p50_km_s": round(float(np.median(dvs)), 3),
+        "dv_leo_p84_km_s": round(float(np.percentile(dvs, 84)), 3),
+        "n_ssto_impossible": int(np.sum(ssto == 0.0)),
+        "frac_ssto_impossible": round(float(np.mean(ssto == 0.0)), 4),
+        "n_below_earth_pay3": int(np.sum(p3s < earth_pay3)),
+        "frac_below_earth_pay3": round(float(np.mean(p3s < earth_pay3)), 4),
+        "n_below_3pct_pay3": int(np.sum(p3s < 0.03)),
+        "frac_below_3pct_pay3": round(float(np.mean(p3s < 0.03)), 4),
+    }
+
+
+def parse_nasa_exoplanets(csv_path: str) -> dict:
+    clean_all = []
+    raw_rows = 0
+    with open(csv_path, "r", newline="", encoding="utf-8") as f:
+        for r in csv.DictReader(f):
+            raw_rows += 1
+            try:
+                rad = float(r["pl_rade"])
+                mass = float(r["pl_bmasse"])
+                re1 = float(r["pl_radeerr1"])
+                re2 = abs(float(r["pl_radeerr2"]))
+                me1 = float(r["pl_bmasseerr1"])
+                me2 = abs(float(r["pl_bmasseerr2"]))
+            except (ValueError, TypeError):
+                continue
+            if max(re1, re2) <= 0.0 or max(me1, me2) <= 0.0:
+                continue
+            if (rad / max(re1, re2)) < 3.0 or (mass / max(me1, me2)) < 3.0:
+                continue
+            dens = float(r["pl_dens"]) if r["pl_dens"] else (mass / (rad ** 3) * 5.514)
+            if dens > 20.0:
+                continue
+            eqt = float(r["pl_eqt"]) if r["pl_eqt"] else None
+            insol = float(r["pl_insol"]) if r["pl_insol"] else None
+            vesc = 11186.0 * math.sqrt(mass / rad)
+            vorb = vesc / math.sqrt(2.0)
+            grel = mass / (rad ** 2)
+            dv_leo = vorb + 1500.0 * math.sqrt(grel)
+            p1 = _stage_payload(dv_leo, 1)
+            p3 = _stage_payload(dv_leo, 3)
+            clean_all.append({
+                "name": r["pl_name"],
+                "rad_earth": round(rad, 4),
+                "mass_earth": round(mass, 4),
+                "dens_gcc": round(dens, 3),
+                "eqt_k": round(eqt, 1) if eqt is not None else None,
+                "insol_earth": round(insol, 3) if insol is not None else None,
+                "g_rel": round(grel, 3),
+                "dv_leo_km_s": round(dv_leo / 1000.0, 3),
+                "ssto_frac": round(p1, 6),
+                "pay3_frac": round(p3, 6),
+            })
+
+    earth_dv = 11186.0 / math.sqrt(2.0) + 1500.0
+    earth_pay3 = _stage_payload(earth_dv, 3)
+    small = [p for p in clean_all if p["rad_earth"] <= 2.5]
+    rocky_16 = [p for p in clean_all if p["rad_earth"] <= 1.6]
+    dense_rocky = [p for p in clean_all if p["rad_earth"] <= 2.0 and p["dens_gcc"] >= 3.5]
+    temperate_small = sorted(
+        [
+            p for p in small
+            if (p["eqt_k"] is not None and 180.0 <= p["eqt_k"] <= 340.0)
+            or (p["insol_earth"] is not None and 0.2 <= p["insol_earth"] <= 2.0)
+        ],
+        key=lambda x: x["dv_leo_km_s"],
+    )
+
+    return {
+        "source": "NASA Exoplanet Archive Planetary Systems (ps, default_flag=1)",
+        "url": NASA_TAP_URL,
+        "raw_csv_sha256": sha256_file(csv_path),
+        "raw_rows": raw_rows,
+        "quality_cuts": "pl_bmasselim=0/null, mass>=3sigma, radius>=3sigma, rho<=20 g/cm^3",
+        "n_clean_total": len(clean_all),
+        "earth_baseline_3stg_pay_frac": round(earth_pay3, 6),
+        "subsets": {
+            "small_r_le_2p5": _subset_launch_summary(small, earth_pay3),
+            "rocky_r_le_1p6": _subset_launch_summary(rocky_16, earth_pay3),
+            "dense_rocky_r_le_2p0_rho_ge_3p5": _subset_launch_summary(dense_rocky, earth_pay3),
+            "temperate_small_r_le_2p5": _subset_launch_summary(temperate_small, earth_pay3),
+        },
+        "small_planets": small,
+        "temperate_small_planets": temperate_small,
+    }
+
+
 def main() -> int:
     repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--raw-dir", required=True, help="Directory containing or receiving raw VizieR TSV files")
-    ap.add_argument("--download", action="store_true", help="Download TSV files from VizieR if missing")
-    args = ap.parse_args()
-
-    os.makedirs(args.raw_dir, exist_ok=True)
-    apogee_tsv = os.path.join(args.raw_dir, "apogee17_starhorse_ages.tsv")
-    gcs_tsv = os.path.join(args.raw_dir, "casagrande2011_gcs.tsv")
-
-    if args.download:
-        if not os.path.exists(apogee_tsv):
-            print("Downloading Queiroz+2023 APOGEE DR17 + Gaia EDR3 StarHorse...")
-            download(VIZIER_APOGEE_URL, apogee_tsv)
-        if not os.path.exists(gcs_tsv):
-            print("Downloading Casagrande+2011 GCS...")
-            download(VIZIER_GCS_URL, gcs_tsv)
-
     data_dir = os.path.join(repo_root, "data")
     os.makedirs(data_dir, exist_ok=True)
 
-    apogee_out = parse_apogee_starhorse(apogee_tsv)
-    gcs_out = parse_casagrande_gcs(gcs_tsv)
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--raw-dir", required=True, help="Directory holding raw downloaded catalog files")
+    ap.add_argument("--download", action="store_true", help="Download missing catalogs from VizieR / NASA IPAC")
+    ap.add_argument("--only-exoplanets", action="store_true", help="Process only NASA Exoplanet Archive CSV")
+    args = ap.parse_args()
+    os.makedirs(args.raw_dir, exist_ok=True)
 
-    with open(os.path.join(data_dir, "apogee_gaia_age_metallicity.json"), "w", encoding="utf-8") as f:
-        json.dump(apogee_out, f, indent=2)
-    with open(os.path.join(data_dir, "casagrande2011_gcs_age_metallicity.json"), "w", encoding="utf-8") as f:
-        json.dump(gcs_out, f, indent=2)
+    if not args.only_exoplanets:
+        apogee_tsv = os.path.join(args.raw_dir, "apogee17_starhorse_ages.tsv")
+        gcs_tsv = os.path.join(args.raw_dir, "casagrande2011_gcs.tsv")
+        if args.download:
+            if not os.path.exists(apogee_tsv):
+                download(VIZIER_APOGEE_URL, apogee_tsv)
+            if not os.path.exists(gcs_tsv):
+                download(VIZIER_GCS_URL, gcs_tsv)
+        apogee_out = parse_apogee_starhorse(apogee_tsv)
+        gcs_out = parse_casagrande_gcs(gcs_tsv)
+        with open(os.path.join(data_dir, "apogee_gaia_age_metallicity.json"), "w", encoding="utf-8") as f:
+            json.dump(apogee_out, f, indent=2)
+        with open(os.path.join(data_dir, "casagrande2011_gcs_age_metallicity.json"), "w", encoding="utf-8") as f:
+            json.dump(gcs_out, f, indent=2)
+        print(f"Wrote APOGEE+Gaia (N_solar={apogee_out['n_solar_annulus']}) and GCS (N={gcs_out['n_valid']})")
 
-    print(f"Wrote APOGEE+Gaia bins (N_clean={apogee_out['n_clean_total']}, N_solar={apogee_out['n_solar_annulus']})")
-    print(f"Wrote Casagrande+2011 GCS bins (N_valid={gcs_out['n_valid']})")
+    exo_csv = os.path.join(args.raw_dir, "nasa_exoplanets_mr_clean.csv")
+    if args.download and not os.path.exists(exo_csv):
+        download(NASA_TAP_URL, exo_csv)
+    exo_out = parse_nasa_exoplanets(exo_csv)
+    with open(os.path.join(data_dir, "nasa_exoplanets_launch_stats.json"), "w", encoding="utf-8") as f:
+        json.dump(exo_out, f, indent=2)
+    print(
+        f"Wrote NASA Exoplanets (N_clean={exo_out['n_clean_total']}, "
+        f"N_small={exo_out['subsets']['small_r_le_2p5']['n']}, "
+        f"N_rocky={exo_out['subsets']['rocky_r_le_1p6']['n']}, "
+        f"N_temp={exo_out['subsets']['temperate_small_r_le_2p5']['n']})"
+    )
     return 0
 
 

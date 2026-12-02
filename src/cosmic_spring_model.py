@@ -46,6 +46,58 @@ def load_empirical_catalog(name: str = "apogee_gaia") -> dict:
     raise ValueError(f"Unknown catalog: {name}")
 
 
+def load_nasa_exoplanets() -> dict:
+    """Load the binned NASA Exoplanet Archive M&R launch-difficulty catalog."""
+    path = os.path.join(DATA_DIR, "nasa_exoplanets_launch_stats.json")
+    with open(path, "r", encoding="utf-8") as f:
+        return json.load(f)
+
+
+def slab_intersection_volume(radius_ly: float, disk_thickness_ly: float = 1000.0) -> float:
+    """Exact volume of a sphere of radius R centered on a flat disk slab of thickness H."""
+    if radius_ly <= 0.0:
+        return 0.0
+    half_h = 0.5 * disk_thickness_ly
+    if radius_ly <= half_h:
+        return (4.0 / 3.0) * math.pi * (radius_ly ** 3)
+    return math.pi * disk_thickness_ly * (radius_ly ** 2 - (disk_thickness_ly ** 2) / 12.0)
+
+
+def grimaldi_galactic_coverage(
+    rate_per_yr: float,
+    lifetime_yr: float,
+    r_det_ly: float,
+    r_gal_ly: float = 50000.0,
+    disk_thickness_ly: float = 1000.0,
+) -> dict:
+    """Stationary thin-disk EM shell intersection metrics (Grimaldi 2017; Grimaldi & Marcy 2018).
+
+    Each transmitter active for duration L sweeps a light shell of radial thickness c*L
+    through the Galactic disk. For emitters distributed across the disk volume V_gal,
+    the expected number of shells currently intersecting Earth within flux horizon
+    r_det_ly is N_det = rate_per_yr * lifetime_yr * (V_slab(r_det_ly) / V_gal), and
+    P(>=1 intersecting shell) = 1 - exp(-N_det). Note that inside the Milky Way
+    (crossing time <= 10^5 yr), L and r_det dominate detectability rather than light
+    delay unless the stellar/technological birth ramp changes on <= 10^5 yr scales.
+    """
+    v_gal = math.pi * (r_gal_ly ** 2) * disk_thickness_ly
+    v_det = min(slab_intersection_volume(r_det_ly, disk_thickness_ly), v_gal)
+    geom_frac = v_det / v_gal
+    n_active_galaxy = rate_per_yr * lifetime_yr
+    n_detectable = n_active_galaxy * geom_frac
+    p_at_least_one = 1.0 - math.exp(-n_detectable)
+    return {
+        "rate_per_yr": rate_per_yr,
+        "lifetime_yr": lifetime_yr,
+        "r_det_ly": r_det_ly,
+        "shell_thickness_ly": lifetime_yr,
+        "geom_frac": geom_frac,
+        "n_active_galaxy": n_active_galaxy,
+        "n_detectable": n_detectable,
+        "p_at_least_one": p_at_least_one,
+    }
+
+
 def t_to_one_plus_z(t_gyr: float) -> float:
     """Invert flat-LambdaCDM cosmic time t(a) -> 1 + z = 1/a for past and future times."""
     val = math.sinh(1.5 * H0_GYR_INV * math.sqrt(OMEGA_L) * t_gyr)

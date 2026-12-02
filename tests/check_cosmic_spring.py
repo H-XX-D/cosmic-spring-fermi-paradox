@@ -95,6 +95,44 @@ def run_checks() -> bool:
     print("  [ok] [THERMAL/O2 & NEGATIVE CONTROLS] Water cp=4.16x air; 15 km/s SSTO=0%: PASS")
     passes += 1
 
+    # 6. Empirical NASA Exoplanet Archive Launch-Difficulty Census
+    total += 1
+    nasa = csm.load_nasa_exoplanets()
+    assert nasa["n_clean_total"] == 1231
+    sub_small = nasa["subsets"]["small_r_le_2p5"]
+    sub_rocky = nasa["subsets"]["rocky_r_le_1p6"]
+    sub_temp = nasa["subsets"]["temperate_small_r_le_2p5"]
+    assert sub_small["n"] == 243 and sub_rocky["n"] == 92 and sub_temp["n"] == 11
+    assert sub_small["frac_ssto_impossible"] > 0.85
+    assert sub_rocky["frac_below_earth_pay3"] > 0.90
+    temp_by_name = {p["name"]: p for p in nasa["temperate_small_planets"]}
+    assert temp_by_name["LHS 1140 b"]["ssto_frac"] == 0.0
+    assert temp_by_name["LHS 1140 b"]["pay3_frac"] < 0.02
+    assert temp_by_name["TRAPPIST-1 e"]["pay3_frac"] > temp_by_name["LHS 1140 b"]["pay3_frac"]
+    print(
+        f"  [ok] [NASA EXOPLANETS] N_clean={nasa['n_clean_total']}, "
+        f"N_small={sub_small['n']} ({sub_small['frac_ssto_impossible']*100:.1f}% SSTO impossible), "
+        f"N_rocky={sub_rocky['n']} ({sub_rocky['frac_below_earth_pay3']*100:.1f}% <Earth 3-stg): PASS"
+    )
+    passes += 1
+
+    # 7. Grimaldi EM Shell Coverage & Lifetime Compression Check
+    total += 1
+    g_long = csm.grimaldi_galactic_coverage(rate_per_yr=1e-4, lifetime_yr=1e6, r_det_ly=5000.0)
+    g_short = csm.grimaldi_galactic_coverage(rate_per_yr=1e-4, lifetime_yr=300.0, r_det_ly=5000.0)
+    expected_geom = (5000.0 ** 2 - (1000.0 ** 2) / 12.0) / (50000.0 ** 2)
+    assert math.isclose(g_long["geom_frac"], expected_geom, rel_tol=1e-9)
+    assert math.isclose(g_long["n_detectable"], 100.0 * expected_geom, rel_tol=1e-9)
+    assert g_short["n_detectable"] < 1e-3
+    assert g_long["p_at_least_one"] > 0.60 and g_short["p_at_least_one"] < 1e-3
+    # Continuity at R = H/2 boundary for slab intersection volume
+    assert math.isclose(csm.slab_intersection_volume(500.0, 1000.0), (4.0 / 3.0) * math.pi * (500.0 ** 3), rel_tol=1e-9)
+    print(
+        f"  [ok] [GRIMALDI EM SHELL] R_det=5 kly: L=1 Myr -> N_det={g_long['n_detectable']:.2f}, "
+        f"L=300 yr -> N_det={g_short['n_detectable']:.4f}: PASS"
+    )
+    passes += 1
+
     print("=" * 80)
     print(f"TOTAL CHECKS: {passes} / {total} PASSED")
     print("=" * 80)
