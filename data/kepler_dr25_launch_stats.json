@@ -1,0 +1,156 @@
+{
+  "source": "NASA Exoplanet Archive Q1-Q17 DR25 KOI (koi_score>=0.9, CONFIRMED/CANDIDATE)",
+  "url": "https://exoplanetarchive.ipac.caltech.edu/TAP/sync?query=select+kepoi_name%2Ckepler_name%2Ckoi_disposition%2Ckoi_score%2Ckoi_period%2Ckoi_prad%2Ckoi_prad_err1%2Ckoi_prad_err2%2Ckoi_srad%2Ckoi_smass%2Ckoi_steff%2Ckoi_teq%2Ckoi_insol%2Ckoi_model_snr+from+q1_q17_dr25_koi+where+koi_disposition+in+%28%27CONFIRMED%27%2C%27CANDIDATE%27%29+and+koi_score+%3E%3D+0.9+and+koi_prad+is+not+null+and+koi_period+is+not+null+and+koi_srad+is+not+null+and+koi_smass+is+not+null&format=csv",
+  "raw_csv_sha256": "3a0bf9c1bbed341ea9be8ed19784d933f3ebd6b67587e1d9a19a712d874af800",
+  "raw_rows": 3456,
+  "quality_cuts": "0.5<=Rp<=2.5 R_Earth, 3500<=Teff<=6800 K, Rstar<=1.8 R_Sun, MES/SNR>=7.1, 0.5<=P<=100 d",
+  "mr_scaling": "Otegi et al. (2020) A&A 634, A43 rocky (R<=1.6) & volatile (R>1.6) with 400-draw parameter MC",
+  "weight_method": "Inverse geometric transit probability w = a / R_star",
+  "earth_baseline_3stg_pay_frac": 0.089336,
+  "period_cuts": {
+    "p_le_25d": {
+      "small_r_le_2p5_bimodal": {
+        "n": 1796,
+        "med_radius_unweighted": 1.48,
+        "med_dv_unweighted_km_s": 13.788,
+        "unweighted_frac_ssto_impossible": 0.6932,
+        "unweighted_frac_below_earth_pay3": 0.8012,
+        "unweighted_frac_below_3pct_pay3": 0.5434,
+        "debiased_frac_ssto_impossible": 0.743,
+        "debiased_frac_below_earth_pay3": 0.8401,
+        "debiased_frac_below_3pct_pay3": 0.6088,
+        "debiased_ssto_p16_p84": [
+          0.7125,
+          0.7639
+        ],
+        "debiased_below_earth_p16_p84": [
+          0.8271,
+          0.8491
+        ],
+        "debiased_below_3pct_p16_p84": [
+          0.149,
+          0.63
+        ]
+      },
+      "rocky_r_le_1p6": {
+        "n": 1057,
+        "med_radius_unweighted": 1.2,
+        "med_dv_unweighted_km_s": 11.006,
+        "unweighted_frac_ssto_impossible": 0.4787,
+        "unweighted_frac_below_earth_pay3": 0.6623,
+        "unweighted_frac_below_3pct_pay3": 0.2242,
+        "debiased_frac_ssto_impossible": 0.5048,
+        "debiased_frac_below_earth_pay3": 0.692,
+        "debiased_frac_below_3pct_pay3": 0.2461,
+        "debiased_ssto_p16_p84": [
+          0.4544,
+          0.5566
+        ],
+        "debiased_below_earth_p16_p84": [
+          0.6576,
+          0.7156
+        ],
+        "debiased_below_3pct_p16_p84": [
+          0.1779,
+          0.2998
+        ]
+      }
+    },
+    "p_le_50d": {
+      "small_r_le_2p5_bimodal": {
+        "n": 2010,
+        "med_radius_unweighted": 1.53,
+        "med_dv_unweighted_km_s": 13.883,
+        "unweighted_frac_ssto_impossible": 0.7179,
+        "unweighted_frac_below_earth_pay3": 0.8194,
+        "unweighted_frac_below_3pct_pay3": 0.5791,
+        "debiased_frac_ssto_impossible": 0.7857,
+        "debiased_frac_below_earth_pay3": 0.8728,
+        "debiased_frac_below_3pct_pay3": 0.6739,
+        "debiased_ssto_p16_p84": [
+          0.7638,
+          0.8112
+        ],
+        "debiased_below_earth_p16_p84": [
+          0.861,
+          0.882
+        ],
+        "debiased_below_3pct_p16_p84": [
+          0.1571,
+          0.6905
+        ]
+      },
+      "rocky_r_le_1p6": {
+        "n": 1107,
+        "med_radius_unweighted": 1.21,
+        "med_dv_unweighted_km_s": 11.111,
+        "unweighted_frac_ssto_impossible": 0.4878,
+        "unweighted_frac_below_earth_pay3": 0.6721,
+        "unweighted_frac_below_3pct_pay3": 0.2358,
+        "debiased_frac_ssto_impossible": 0.5268,
+        "debiased_frac_below_earth_pay3": 0.7192,
+        "debiased_frac_below_3pct_pay3": 0.2799,
+        "debiased_ssto_p16_p84": [
+          0.4946,
+          0.5831
+        ],
+        "debiased_below_earth_p16_p84": [
+          0.693,
+          0.7394
+        ],
+        "debiased_below_3pct_p16_p84": [
+          0.206,
+          0.3383
+        ]
+      }
+    },
+    "p_le_100d": {
+      "small_r_le_2p5_bimodal": {
+        "n": 2085,
+        "med_radius_unweighted": 1.55,
+        "med_dv_unweighted_km_s": 13.911,
+        "unweighted_frac_ssto_impossible": 0.7257,
+        "unweighted_frac_below_earth_pay3": 0.8254,
+        "unweighted_frac_below_3pct_pay3": 0.5899,
+        "debiased_frac_ssto_impossible": 0.8036,
+        "debiased_frac_below_earth_pay3": 0.8867,
+        "debiased_frac_below_3pct_pay3": 0.6991,
+        "debiased_ssto_p16_p84": [
+          0.7816,
+          0.8205
+        ],
+        "debiased_below_earth_p16_p84": [
+          0.8712,
+          0.8948
+        ],
+        "debiased_below_3pct_p16_p84": [
+          0.2186,
+          0.7091
+        ]
+      },
+      "rocky_r_le_1p6": {
+        "n": 1124,
+        "med_radius_unweighted": 1.21,
+        "med_dv_unweighted_km_s": 11.111,
+        "unweighted_frac_ssto_impossible": 0.4911,
+        "unweighted_frac_below_earth_pay3": 0.6762,
+        "unweighted_frac_below_3pct_pay3": 0.2393,
+        "debiased_frac_ssto_impossible": 0.5371,
+        "debiased_frac_below_earth_pay3": 0.733,
+        "debiased_frac_below_3pct_pay3": 0.2905,
+        "debiased_ssto_p16_p84": [
+          0.4916,
+          0.5964
+        ],
+        "debiased_below_earth_p16_p84": [
+          0.6964,
+          0.7459
+        ],
+        "debiased_below_3pct_p16_p84": [
+          0.2148,
+          0.3506
+        ]
+      }
+    }
+  }
+}

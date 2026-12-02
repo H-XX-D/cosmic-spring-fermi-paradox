@@ -53,6 +53,217 @@ def load_nasa_exoplanets() -> dict:
         return json.load(f)
 
 
+def load_kepler_dr25() -> dict:
+    """Load the geometric-transit-debiased Kepler DR25 KOI launch-difficulty census."""
+    path = os.path.join(DATA_DIR, "kepler_dr25_launch_stats.json")
+    with open(path, "r", encoding="utf-8") as f:
+        return json.load(f)
+
+
+def load_apogee_astronn_radial() -> dict:
+    """Load full-disk APOGEE DR17 astroNN binned age-metallicity across Galactocentric radii."""
+    path = os.path.join(DATA_DIR, "apogee_dr17_astronn_radial.json")
+    with open(path, "r", encoding="utf-8") as f:
+        return json.load(f)
+
+
+def seti_upper_bound_limits() -> dict:
+    """Empirical 95% Poisson non-detection bounds from Breakthrough Listen & thin-disk geometry.
+
+    Targeted local bounds (Enriquez et al. 2017; Price et al. 2020) strictly constrain
+    per-star prevalence f_95 = -ln(0.05) / N_obs of continuous near-isotropic beacons above
+    the EIRP floor within ~50 pc. Volume-horizon bounds invert Grimaldi (2017) thin-disk
+    shell coverage N_det = N_dot * L * geom_frac <= -ln(0.05).
+    """
+    targeted = []
+    for s in (
+        {"label": "Enriquez+2017 (GBT 1.1-1.9 GHz)", "n_obs": 692, "eirp_w": 1.0e13, "r_sample_ly": 163.0},
+        {"label": "Price+2020 (GBT+Parkes 1.10-3.45 GHz)", "n_obs": 1327, "eirp_w": 2.0e12, "r_sample_ly": 163.0},
+    ):
+        targeted.append({**s, "f95_upper": -math.log(0.05) / float(s["n_obs"])})
+
+    volume_horizons = []
+    for r_det in (500.0, 1000.0, 5000.0, 15000.0, 50000.0):
+        g = grimaldi_galactic_coverage(1.0, 1.0, r_det)
+        max_ndot_L = -math.log(0.05) / g["geom_frac"]
+        volume_horizons.append({
+            "r_det_ly": r_det,
+            "geom_frac": g["geom_frac"],
+            "max_active_mw_95": max_ndot_L,
+        })
+    return {"targeted": targeted, "volume_horizons": volume_horizons}
+
+
+def biological_kernel_powerlaw(dt_gyr: float, n_steps: int = 3, tau_hab_gyr: float = 10.0) -> float:
+    """Carter-Spiegel-Turner-Kipping hard-step polynomial kernel ~ dt^n on (1, tau_hab]."""
+    if dt_gyr <= 1.0 or dt_gyr > tau_hab_gyr:
+        return 0.0
+    norm = (tau_hab_gyr ** (n_steps + 1) - 1.0) / float(n_steps + 1)
+    return (dt_gyr ** n_steps) / norm
+
+
+def _evaluate_zone_emergence(
+    t_grid: np.ndarray,
+    bins: list[dict],
+    sigma_rel: float,
+    lam_solar: float,
+    sfh: np.ndarray,
+    opz: np.ndarray,
+    mu_bio: float = 4.0,
+    sigma_bio: float = 0.35,
+) -> dict:
+    valid_bins = [b for b in bins if b["n"] > 0]
+    t_mids = np.array([b["t_mid"] for b in valid_bins], dtype=float)
+    z50 = np.interp(t_grid, t_mids, np.array([b["z_p50"] for b in valid_bins], dtype=float))
+    f_rocky = np.interp(t_grid, t_mids, np.array([b["f_rocky_mean"] for b in valid_bins], dtype=float))
+    dt = float(t_grid[1] - t_grid[0])
+
+    raw_haz = np.array(
+        [(psi_madau_dickinson(float(x)) / 0.015) * (0.35 / max(float(zv), 0.05)) ** 1.5 for x, zv in zip(opz, z50)]
+    )
+    haz = lam_solar * sigma_rel * raw_haz
+    cum_haz = np.concatenate([[0.0], np.cumsum(0.5 * (haz[:-1] + haz[1:]) * dt)])
+
+    rate_raw = np.zeros_like(t_grid)
+    for i, t_now in enumerate(t_grid):
+        val = 0.0
+        for j in range(i):
+            dt_evol = float(t_now - t_grid[j])
+            p_surv = math.exp(-(cum_haz[i] - cum_haz[j]))
+            val += float(sfh[j] * f_rocky[j]) * p_surv * biological_kernel(dt_evol, mu_bio, sigma_bio) * dt
+        rate_raw[i] = val
+
+    cum_raw = np.concatenate([[0.0], np.cumsum(0.5 * (rate_raw[:-1] + rate_raw[1:]) * dt)])
+    idx_now = int(np.argmin(np.abs(t_grid - T_TODAY_GYR)))
+    i2 = int(np.argmin(np.abs(t_grid - 2.0)))
+    i6 = int(np.argmin(np.abs(t_grid - 6.0)))
+    i92 = int(np.argmin(np.abs(t_grid - 9.2)))
+    i132 = int(np.argmin(np.abs(t_grid - 13.2)))
+    return {
+        "p_surv_4gyr_early": math.exp(-float(cum_haz[i6] - cum_haz[i2])),
+        "p_surv_4gyr_earth": math.exp(-float(cum_haz[i132] - cum_haz[i92])),
+        "cum_per_star_today_raw": float(cum_raw[idx_now]),
+        "area_yield_today_raw": sigma_rel * float(cum_raw[idx_now]),
+        "rate_today_raw": float(rate_raw[idx_now]),
+        "t_peak_rate": float(t_grid[int(np.argmax(rate_raw))]),
+    }
+
+
+def compute_radial_ghz_profiles(
+    t_grid: np.ndarray,
+    r_scale_kpc: float = 2.6,
+    lgrb_survival_5gyr_solar: float = 0.50,
+) -> list[dict]:
+    """Evaluate radial Milky Way Habitable Zone profiles across 7 APOGEE DR17 astroNN zones.
+
+    Couples empirical zone age-metallicity distributions with an exponential thin-disk
+    stellar surface density Sigma(R) ~ exp(-(R - R_sun)/R_d) (R_d = 2.6 kpc, R_sun = 8.2 kpc)
+    calibrated so the Solar Annulus zone (7-9 kpc) reproduces 5-Gyr survival = 0.50
+    over 8.8-13.8 Gyr.
+    """
+    rad_data = load_apogee_astronn_radial()
+    zones = rad_data["radial_zones"]
+    dt = float(t_grid[1] - t_grid[0])
+    opz = np.array([t_to_one_plus_z(float(tv)) for tv in t_grid])
+    sfh = np.array([psi_madau_dickinson(float(x)) for x in opz])
+
+    solar_zone = next(z for z in zones if z["key"] == "solar_annulus")
+    vb_sol = [b for b in solar_zone["bins"] if b["n"] > 0]
+    t_sol = np.array([b["t_mid"] for b in vb_sol], dtype=float)
+    z50_sol = np.interp(t_grid, t_sol, np.array([b["z_p50"] for b in vb_sol], dtype=float))
+    raw_haz_sol = np.array(
+        [(psi_madau_dickinson(float(x)) / 0.015) * (0.35 / max(float(zv), 0.05)) ** 1.5 for x, zv in zip(opz, z50_sol)]
+    )
+    mask_5 = (t_grid >= 8.8) & (t_grid <= T_TODAY_GYR)
+    lam_solar = -math.log(lgrb_survival_5gyr_solar) / float(np.trapezoid(raw_haz_sol[mask_5], t_grid[mask_5]))
+
+    results = []
+    solar_per_star = None
+    solar_area_yield = None
+    solar_ring_yield = None
+    for z in zones:
+        r_mid = float(z["r_mid_kpc"])
+        sigma_rel = math.exp(-(r_mid - 8.20) / r_scale_kpc)
+        ev = _evaluate_zone_emergence(t_grid, z["bins"], sigma_rel, lam_solar, sfh, opz)
+        rec = {
+            "key": z["key"],
+            "label": z["label"],
+            "r_mid_kpc": r_mid,
+            "n": z["n"],
+            "feh_p50": z["feh_p50"],
+            "frac_above_zcrit_all": z["frac_above_zcrit_all"],
+            "sigma_rel": sigma_rel,
+            "ring_yield_raw": r_mid * ev["area_yield_today_raw"],
+            **ev,
+        }
+        if z["key"] == "solar_annulus":
+            solar_per_star = rec["cum_per_star_today_raw"]
+            solar_area_yield = rec["area_yield_today_raw"]
+            solar_ring_yield = rec["ring_yield_raw"]
+        results.append(rec)
+
+    for rec in results:
+        rec["rel_per_star_vs_solar"] = rec["cum_per_star_today_raw"] / solar_per_star
+        rec["rel_area_yield_vs_solar"] = rec["area_yield_today_raw"] / solar_area_yield
+        rec["rel_ring_yield_vs_solar"] = rec["ring_yield_raw"] / solar_ring_yield
+    return results
+
+
+def sweep_biological_clock(
+    t_grid: np.ndarray,
+    z_source: str = "apogee_gaia",
+    sfh_mode: str = "madau_dickinson",
+    lgrb_survival_5gyr: float | None = 0.50,
+) -> list[dict]:
+    """Parameter sweep over uncalibrated biological lag (log-normal and hard-step priors)."""
+    dt = float(t_grid[1] - t_grid[0])
+    opz = np.array([t_to_one_plus_z(float(tv)) for tv in t_grid])
+    sfh = np.array(
+        [psi_madau_dickinson(float(x)) for x in opz]
+        if sfh_mode == "madau_dickinson"
+        else [sfh_milky_way_disk(float(tv)) for tv in t_grid]
+    )
+    z_track = evaluate_metallicity_track(t_grid, z_source=z_source)
+    z50, f_rocky = z_track["z50"], z_track["f_rocky"]
+    raw_haz = np.array(
+        [(psi_madau_dickinson(float(x)) / 0.015) * (0.35 / max(float(zv), 0.05)) ** 1.5 for x, zv in zip(opz, z50)]
+    )
+    mask_5 = (t_grid >= 8.8) & (t_grid <= T_TODAY_GYR)
+    lam = 0.0 if lgrb_survival_5gyr is None else -math.log(lgrb_survival_5gyr) / float(np.trapezoid(raw_haz[mask_5], t_grid[mask_5]))
+    haz = lam * raw_haz
+    cum_haz = np.concatenate([[0.0], np.cumsum(0.5 * (haz[:-1] + haz[1:]) * dt)])
+    idx_now = int(np.argmin(np.abs(t_grid - T_TODAY_GYR)))
+
+    specs = [
+        ("Log-normal (mu=1.5 Gyr, sig=0.35)", lambda dt_v: biological_kernel(dt_v, 1.5, 0.35)),
+        ("Log-normal (mu=2.5 Gyr, sig=0.35)", lambda dt_v: biological_kernel(dt_v, 2.5, 0.35)),
+        ("Baseline Log-normal (mu=4.0, sig=0.35)", lambda dt_v: biological_kernel(dt_v, 4.0, 0.35)),
+        ("Broad Log-normal (mu=4.0, sig=0.70)", lambda dt_v: biological_kernel(dt_v, 4.0, 0.70)),
+        ("Log-normal (mu=6.0 Gyr, sig=0.35)", lambda dt_v: biological_kernel(dt_v, 6.0, 0.35)),
+        ("Hard-step n=1 (Kipping/Spiegel-Turner)", lambda dt_v: biological_kernel_powerlaw(dt_v, 1, 10.0)),
+        ("Hard-step n=3 (Carter/Watson)", lambda dt_v: biological_kernel_powerlaw(dt_v, 3, 10.0)),
+        ("Hard-step n=5 (Late-arrival limit)", lambda dt_v: biological_kernel_powerlaw(dt_v, 5, 10.0)),
+    ]
+    rows = []
+    for label, kern in specs:
+        k_vec = np.array([kern(float(dv)) for dv in (t_grid - t_grid[0])])
+        rate = np.zeros_like(t_grid)
+        for i in range(1, len(t_grid)):
+            p_surv = np.exp(-(cum_haz[i] - cum_haz[:i]))
+            rate[i] = float(np.sum(sfh[:i] * f_rocky[:i] * p_surv * k_vec[i - np.arange(i)] * dt))
+        rate_norm = rate / float(np.max(rate)) if np.max(rate) > 0 else rate
+        cum = np.concatenate([[0.0], np.cumsum(0.5 * (rate[:-1] + rate[1:]) * dt)])
+        cum_norm = cum / float(cum[-1]) if cum[-1] > 0 else cum
+        rows.append({
+            "label": label,
+            "t10_rate": float(t_grid[np.where(rate_norm >= 0.10)[0][0]]),
+            "t_peak_rate": float(t_grid[int(np.argmax(rate_norm))]),
+            "cum_today": float(cum_norm[idx_now]),
+            "rate_today": float(rate_norm[idx_now]),
+        })
+    return rows
+
+
 def slab_intersection_volume(radius_ly: float, disk_thickness_ly: float = 1000.0) -> float:
     """Exact volume of a sphere of radius R centered on a flat disk slab of thickness H."""
     if radius_ly <= 0.0:

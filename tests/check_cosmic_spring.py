@@ -133,6 +133,58 @@ def run_checks() -> bool:
     )
     passes += 1
 
+    # 8. Kepler DR25 Geometric-Transit Debiased Census & Residual Selection Sensitivity
+    total += 1
+    kep = csm.load_kepler_dr25()
+    p100 = kep["period_cuts"]["p_le_100d"]
+    p25 = kep["period_cuts"]["p_le_25d"]
+    assert p100["small_r_le_2p5_bimodal"]["n"] == 2085
+    assert p100["rocky_r_le_1p6"]["n"] == 1124
+    # Removing RV mass bias lowers rocky SSTO-impossible share from 73.9% (NASA ps) to ~50-54%
+    assert 0.45 <= p100["rocky_r_le_1p6"]["debiased_frac_ssto_impossible"] <= 0.60
+    assert 0.45 <= p25["rocky_r_le_1p6"]["debiased_frac_ssto_impossible"] <= 0.60
+    assert p100["rocky_r_le_1p6"]["debiased_frac_below_earth_pay3"] > 0.65
+    assert p100["small_r_le_2p5_bimodal"]["debiased_frac_ssto_impossible"] > 0.75
+    print(
+        f"  [ok] [KEPLER DEBIASED] N_small={p100['small_r_le_2p5_bimodal']['n']} "
+        f"(debiased SSTO imp={p100['small_r_le_2p5_bimodal']['debiased_frac_ssto_impossible']*100:.1f}%, "
+        f"rocky={p100['rocky_r_le_1p6']['debiased_frac_ssto_impossible']*100:.1f}%): PASS"
+    )
+    passes += 1
+
+    # 9. Full-Disk APOGEE DR17 astroNN Radial GHZ Profile
+    total += 1
+    rad_raw = csm.load_apogee_astronn_radial()
+    assert rad_raw["n_clean_total"] == 266288
+    zones = {z["key"]: z for z in csm.compute_radial_ghz_profiles(t)}
+    assert len(zones) == 7
+    assert zones["inner_disk"]["feh_p50"] > zones["far_outer_disk"]["feh_p50"]
+    assert zones["bulge_inner"]["p_surv_4gyr_earth"] < 0.25
+    assert zones["far_outer_disk"]["p_surv_4gyr_earth"] > zones["solar_annulus"]["p_surv_4gyr_earth"]
+    assert zones["mid_inner_disk"]["rel_ring_yield_vs_solar"] > zones["bulge_inner"]["rel_ring_yield_vs_solar"]
+    assert zones["mid_inner_disk"]["rel_ring_yield_vs_solar"] > zones["far_outer_disk"]["rel_ring_yield_vs_solar"]
+    print(
+        f"  [ok] [RADIAL GHZ] APOGEE astroNN N={rad_raw['n_clean_total']}: bulge 4Gyr-surv={zones['bulge_inner']['p_surv_4gyr_earth']:.3f}, "
+        f"far-outer [Fe/H]={zones['far_outer_disk']['feh_p50']:+.2f}, ring peak at mid-inner/solar disk: PASS"
+    )
+    passes += 1
+
+    # 10. Biological Clock Sensitivity & Breakthrough Listen SETI Upper Bounds
+    total += 1
+    bio = csm.sweep_biological_clock(t)
+    cums = [r["cum_today"] for r in bio]
+    assert min(cums) < 0.25 and max(cums) > 0.70
+    seti = csm.seti_upper_bound_limits()
+    price = [s for s in seti["targeted"] if "Price" in s["label"]][0]
+    assert 0.0020 < price["f95_upper"] < 0.0025
+    horizons = seti["volume_horizons"]
+    assert horizons[0]["max_active_mw_95"] > horizons[-1]["max_active_mw_95"]
+    print(
+        f"  [ok] [BIO SWEEP & SETI] Cum today span={min(cums)*100:.1f}%--{max(cums)*100:.1f}%; "
+        f"Price+2020 f95<{price['f95_upper']*100:.2f}%: PASS"
+    )
+    passes += 1
+
     print("=" * 80)
     print(f"TOTAL CHECKS: {passes} / {total} PASSED")
     print("=" * 80)

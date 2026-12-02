@@ -51,6 +51,27 @@ NASA_TAP_URL = (
     + urllib.parse.urlencode({"query": NASA_TAP_QUERY, "format": "csv"})
 )
 
+KEPLER_DR25_QUERY = (
+    "select kepoi_name,kepler_name,koi_disposition,koi_score,koi_period,"
+    "koi_prad,koi_prad_err1,koi_prad_err2,koi_srad,koi_smass,koi_steff,"
+    "koi_teq,koi_insol,koi_model_snr from q1_q17_dr25_koi "
+    "where koi_disposition in ('CONFIRMED','CANDIDATE') and koi_score >= 0.9 "
+    "and koi_prad is not null and koi_period is not null "
+    "and koi_srad is not null and koi_smass is not null"
+)
+KEPLER_DR25_URL = (
+    "https://exoplanetarchive.ipac.caltech.edu/TAP/sync?"
+    + urllib.parse.urlencode({"query": KEPLER_DR25_QUERY, "format": "csv"})
+)
+
+ASTRONN_DR17_URL = (
+    "https://data.sdss.org/sas/dr17/apogee/vac/apogee-astronn/apogee_astroNN-DR17.fits"
+)
+
+G_SUN_SI = 1.3271244e20
+R_SUN_SI = 6.957e8
+DAY_SEC = 86400.0
+
 T_UNIVERSE_GYR = 13.80
 R_SUN_KPC = 8.20
 
@@ -300,6 +321,171 @@ def parse_nasa_exoplanets(csv_path: str) -> dict:
     }
 
 
+def _weighted_launch_metrics(
+    rads: np.ndarray,
+    weights: np.ndarray,
+    earth_pay3: float,
+    pure_rocky: bool = False,
+    rng: np.random.Generator | None = None,
+    n_mc: int = 400,
+) -> dict:
+    """Compute unweighted, geometric-debiased, and Otegi+2020 MC uncertainty launch fractions."""
+    def _eval_params(a_r: float, b_r: float, a_v: float, b_v: float):
+        if pure_rocky:
+            masses = a_r * (rads ** b_r)
+        else:
+            masses = np.where(rads <= 1.6, a_r * (rads ** b_r), a_v * (rads ** b_v))
+        grel = masses / (rads ** 2)
+        dvs = (11186.0 * np.sqrt(masses / rads)) / math.sqrt(2.0) + 1500.0 * np.sqrt(grel)
+        p1 = np.array([_stage_payload(float(dv), 1) for dv in dvs])
+        p3 = np.array([_stage_payload(float(dv), 3) for dv in dvs])
+        return dvs, p1, p3
+
+    w = weights / np.sum(weights)
+    dvs, p1, p3 = _eval_params(0.90, 3.45, 1.74, 1.58)
+    ssto_mc, e3_mc, p3_mc = [], [], []
+    if rng is not None:
+        for _ in range(n_mc):
+            ar = max(0.5, float(rng.normal(0.90, 0.06)))
+            br = max(2.5, float(rng.normal(3.45, 0.12)))
+            av = max(0.5, float(rng.normal(1.74, 0.38)))
+            bv = max(1.0, float(rng.normal(1.58, 0.10)))
+            _, p1_k, p3_k = _eval_params(ar, br, av, bv)
+            ssto_mc.append(float(np.sum(w * (p1_k == 0.0))))
+            e3_mc.append(float(np.sum(w * (p3_k < earth_pay3))))
+            p3_mc.append(float(np.sum(w * (p3_k < 0.03))))
+
+    return {
+        "n": int(len(rads)),
+        "med_radius_unweighted": round(float(np.median(rads)), 3),
+        "med_dv_unweighted_km_s": round(float(np.median(dvs) / 1000.0), 3),
+        "unweighted_frac_ssto_impossible": round(float(np.mean(p1 == 0.0)), 4),
+        "unweighted_frac_below_earth_pay3": round(float(np.mean(p3 < earth_pay3)), 4),
+        "unweighted_frac_below_3pct_pay3": round(float(np.mean(p3 < 0.03)), 4),
+        "debiased_frac_ssto_impossible": round(float(np.sum(w * (p1 == 0.0))), 4),
+        "debiased_frac_below_earth_pay3": round(float(np.sum(w * (p3 < earth_pay3))), 4),
+        "debiased_frac_below_3pct_pay3": round(float(np.sum(w * (p3 < 0.03))), 4),
+        "debiased_ssto_p16_p84": [round(float(np.percentile(ssto_mc, 16)), 4), round(float(np.percentile(ssto_mc, 84)), 4)] if ssto_mc else None,
+        "debiased_below_earth_p16_p84": [round(float(np.percentile(e3_mc, 16)), 4), round(float(np.percentile(e3_mc, 84)), 4)] if e3_mc else None,
+        "debiased_below_3pct_p16_p84": [round(float(np.percentile(p3_mc, 16)), 4), round(float(np.percentile(p3_mc, 84)), 4)] if p3_mc else None,
+    }
+
+
+def parse_kepler_dr25(csv_path: str) -> dict:
+    records = []
+    raw_rows = 0
+    with open(csv_path, "r", newline="", encoding="utf-8") as f:
+        for r in csv.DictReader(f):
+            raw_rows += 1
+            try:
+                prad = float(r["koi_prad"])
+                per = float(r["koi_period"])
+                srad = float(r["koi_srad"])
+                smass = float(r["koi_smass"])
+                steff = float(r["koi_steff"])
+                snr = float(r["koi_model_snr"])
+            except (ValueError, TypeError):
+                continue
+            if not (0.5 <= prad <= 2.5 and 3500.0 <= steff <= 6800.0 and 0.1 <= srad <= 1.8 and snr >= 7.1 and 0.5 <= per <= 100.0):
+                continue
+            a_m = (G_SUN_SI * smass * ((per * DAY_SEC) ** 2) / (4.0 * math.pi ** 2)) ** (1.0 / 3.0)
+            p_tr = min(1.0, (srad * R_SUN_SI) / a_m)
+            records.append((prad, per, 1.0 / p_tr))
+
+    earth_dv = 11186.0 / math.sqrt(2.0) + 1500.0
+    earth_pay3 = _stage_payload(earth_dv, 3)
+    rng = np.random.default_rng(42)
+
+    out_periods = {}
+    for pmax in (25.0, 50.0, 100.0):
+        sub_all = [x for x in records if x[1] <= pmax]
+        sub_rock = [x for x in sub_all if x[0] <= 1.6]
+        out_periods[f"p_le_{int(pmax)}d"] = {
+            "small_r_le_2p5_bimodal": _weighted_launch_metrics(
+                np.array([x[0] for x in sub_all]), np.array([x[2] for x in sub_all]), earth_pay3, pure_rocky=False, rng=rng
+            ),
+            "rocky_r_le_1p6": _weighted_launch_metrics(
+                np.array([x[0] for x in sub_rock]), np.array([x[2] for x in sub_rock]), earth_pay3, pure_rocky=True, rng=rng
+            ),
+        }
+
+    return {
+        "source": "NASA Exoplanet Archive Q1-Q17 DR25 KOI (koi_score>=0.9, CONFIRMED/CANDIDATE)",
+        "url": KEPLER_DR25_URL,
+        "raw_csv_sha256": sha256_file(csv_path),
+        "raw_rows": raw_rows,
+        "quality_cuts": "0.5<=Rp<=2.5 R_Earth, 3500<=Teff<=6800 K, Rstar<=1.8 R_Sun, MES/SNR>=7.1, 0.5<=P<=100 d",
+        "mr_scaling": "Otegi et al. (2020) A&A 634, A43 rocky (R<=1.6) & volatile (R>1.6) with 400-draw parameter MC",
+        "weight_method": "Inverse geometric transit probability w = a / R_star",
+        "earth_baseline_3stg_pay_frac": round(earth_pay3, 6),
+        "period_cuts": out_periods,
+    }
+
+
+def parse_apogee_astronn_radial(fits_path: str) -> dict:
+    from astropy.io import fits  # local optional import only needed when re-binning FITS
+
+    with fits.open(fits_path, memmap=True) as h:
+        d = h[1].data
+        n_raw = len(d)
+        age = np.asarray(d["age_lowess_correct"], dtype=float)
+        age_err = np.asarray(d["age_total_error"], dtype=float)
+        galr = np.asarray(d["galr"], dtype=float)
+        galz = np.asarray(d["galz"], dtype=float)
+        feh = np.asarray(d["FE_H"], dtype=float)
+        feh_err = np.asarray(d["FE_H_ERR"], dtype=float)
+        logg = np.asarray(d["LOGG"], dtype=float)
+
+    m = (
+        np.isfinite(age) & np.isfinite(galr) & np.isfinite(galz) & np.isfinite(feh)
+        & np.isfinite(age_err) & np.isfinite(logg) & np.isfinite(feh_err)
+        & (age > 0.0) & (age <= T_UNIVERSE_GYR)
+        & (age_err <= 2.5) & (feh_err <= 0.15)
+        & (logg >= 0.5) & (logg <= 3.6)
+        & (np.abs(galz) <= 2.0)
+    )
+    tb = T_UNIVERSE_GYR - age[m]
+    feh_c = feh[m]
+    galr_c = galr[m]
+
+    radial_zones = [
+        ("bulge_inner", "Bulge / Inner Bar (0-4 kpc)", 0.0, 4.0, 2.5),
+        ("inner_disk", "Inner Disk (4-6 kpc)", 4.0, 6.0, 5.0),
+        ("mid_inner_disk", "Mid-Inner Disk (6-7 kpc)", 6.0, 7.0, 6.5),
+        ("solar_annulus", "Solar Annulus (7-9 kpc)", 7.0, 9.0, 8.2),
+        ("outer_disk", "Outer Disk (9-11 kpc)", 9.0, 11.0, 10.0),
+        ("flared_outer_disk", "Flared Outer Disk (11-13 kpc)", 11.0, 13.0, 12.0),
+        ("far_outer_disk", "Far Outer Disk (13-18 kpc)", 13.0, 18.0, 14.5),
+    ]
+    zones_out = []
+    for key, label, rlo, rhi, rmid in radial_zones:
+        mz = (galr_c >= rlo) & (galr_c < rhi)
+        z_arr = 10.0 ** feh_c[mz]
+        zones_out.append({
+            "key": key,
+            "label": label,
+            "r_lo_kpc": rlo,
+            "r_hi_kpc": rhi,
+            "r_mid_kpc": round(float(np.median(galr_c[mz])), 3) if np.any(mz) else rmid,
+            "n": int(np.sum(mz)),
+            "feh_p16": round(float(np.percentile(feh_c[mz], 16)), 4),
+            "feh_p50": round(float(np.median(feh_c[mz])), 4),
+            "feh_p84": round(float(np.percentile(feh_c[mz], 84)), 4),
+            "frac_above_zcrit_all": round(float(np.mean(z_arr >= 0.38)), 4),
+            "bins": compute_bins(tb[mz], feh_c[mz]),
+        })
+
+    return {
+        "source": "APOGEE DR17 astroNN VAC (Leung & Bovy 2019; Mackereth et al. 2019; Abdurro'uf et al. 2022)",
+        "url": ASTRONN_DR17_URL,
+        "raw_fits_sha256": sha256_file(fits_path),
+        "raw_rows": int(n_raw),
+        "quality_cuts": "0<age_lowess_correct<=13.8 Gyr, age_total_error<=2.5 Gyr, FE_H_ERR<=0.15, 0.5<=LOGG<=3.6, |galz|<=2.0 kpc",
+        "n_clean_total": int(np.sum(m)),
+        "radial_zones": zones_out,
+    }
+
+
 def main() -> int:
     repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     data_dir = os.path.join(repo_root, "data")
@@ -307,12 +493,17 @@ def main() -> int:
 
     ap = argparse.ArgumentParser()
     ap.add_argument("--raw-dir", required=True, help="Directory holding raw downloaded catalog files")
-    ap.add_argument("--download", action="store_true", help="Download missing catalogs from VizieR / NASA IPAC")
+    ap.add_argument("--download", action="store_true", help="Download missing catalogs from VizieR / NASA IPAC / SDSS")
     ap.add_argument("--only-exoplanets", action="store_true", help="Process only NASA Exoplanet Archive CSV")
+    ap.add_argument("--only-kepler-radial", action="store_true", help="Process Kepler DR25 KOIs and APOGEE astroNN radial FITS")
     args = ap.parse_args()
     os.makedirs(args.raw_dir, exist_ok=True)
 
-    if not args.only_exoplanets:
+    run_stellar = not args.only_exoplanets and not args.only_kepler_radial
+    run_exo = not args.only_kepler_radial
+    run_kr = args.only_kepler_radial or (not args.only_exoplanets)
+
+    if run_stellar:
         apogee_tsv = os.path.join(args.raw_dir, "apogee17_starhorse_ages.tsv")
         gcs_tsv = os.path.join(args.raw_dir, "casagrande2011_gcs.tsv")
         if args.download:
@@ -328,18 +519,38 @@ def main() -> int:
             json.dump(gcs_out, f, indent=2)
         print(f"Wrote APOGEE+Gaia (N_solar={apogee_out['n_solar_annulus']}) and GCS (N={gcs_out['n_valid']})")
 
-    exo_csv = os.path.join(args.raw_dir, "nasa_exoplanets_mr_clean.csv")
-    if args.download and not os.path.exists(exo_csv):
-        download(NASA_TAP_URL, exo_csv)
-    exo_out = parse_nasa_exoplanets(exo_csv)
-    with open(os.path.join(data_dir, "nasa_exoplanets_launch_stats.json"), "w", encoding="utf-8") as f:
-        json.dump(exo_out, f, indent=2)
-    print(
-        f"Wrote NASA Exoplanets (N_clean={exo_out['n_clean_total']}, "
-        f"N_small={exo_out['subsets']['small_r_le_2p5']['n']}, "
-        f"N_rocky={exo_out['subsets']['rocky_r_le_1p6']['n']}, "
-        f"N_temp={exo_out['subsets']['temperate_small_r_le_2p5']['n']})"
-    )
+    if run_exo:
+        exo_csv = os.path.join(args.raw_dir, "nasa_exoplanets_mr_clean.csv")
+        if args.download and not os.path.exists(exo_csv):
+            download(NASA_TAP_URL, exo_csv)
+        exo_out = parse_nasa_exoplanets(exo_csv)
+        with open(os.path.join(data_dir, "nasa_exoplanets_launch_stats.json"), "w", encoding="utf-8") as f:
+            json.dump(exo_out, f, indent=2)
+        print(
+            f"Wrote NASA Exoplanets (N_clean={exo_out['n_clean_total']}, "
+            f"N_small={exo_out['subsets']['small_r_le_2p5']['n']}, "
+            f"N_rocky={exo_out['subsets']['rocky_r_le_1p6']['n']}, "
+            f"N_temp={exo_out['subsets']['temperate_small_r_le_2p5']['n']})"
+        )
+
+    if run_kr:
+        kep_csv = os.path.join(args.raw_dir, "kepler_dr25_kois.csv")
+        astronn_fits = os.path.join(args.raw_dir, "apogee_astroNN-DR17.fits")
+        if args.download:
+            if not os.path.exists(kep_csv):
+                download(KEPLER_DR25_URL, kep_csv)
+            if not os.path.exists(astronn_fits):
+                download(ASTRONN_DR17_URL, astronn_fits)
+        kep_out = parse_kepler_dr25(kep_csv)
+        with open(os.path.join(data_dir, "kepler_dr25_launch_stats.json"), "w", encoding="utf-8") as f:
+            json.dump(kep_out, f, indent=2)
+        rad_out = parse_apogee_astronn_radial(astronn_fits)
+        with open(os.path.join(data_dir, "apogee_dr17_astronn_radial.json"), "w", encoding="utf-8") as f:
+            json.dump(rad_out, f, indent=2)
+        print(
+            f"Wrote Kepler DR25 (N_p100={kep_out['period_cuts']['p_le_100d']['small_r_le_2p5_bimodal']['n']}) "
+            f"and APOGEE astroNN Radial (N={rad_out['n_clean_total']}, {len(rad_out['radial_zones'])} zones)"
+        )
     return 0
 
 
