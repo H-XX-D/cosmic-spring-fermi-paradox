@@ -87,8 +87,18 @@ def seti_upper_bound_limits() -> dict:
     for s in (
         {"label": "Enriquez+2017 (GBT 1.1-1.9 GHz)", "n_obs": 692, "eirp_w": 1.0e13, "r_sample_ly": 163.0},
         {"label": "Price+2020 (GBT+Parkes 1.10-3.45 GHz)", "n_obs": 1327, "eirp_w": 2.0e12, "r_sample_ly": 163.0},
+        {"label": "Wlodarczyk-Sroka+2020 (BL Gaia field 50 pc)", "n_obs": 4537, "eirp_w": 1.0e13, "r_sample_ly": 163.0, "published_pct": 0.0660},
+        {"label": "Wlodarczyk-Sroka+2020 (BL Gaia field 200 pc)", "n_obs": 7680, "eirp_w": 2.5e14, "r_sample_ly": 652.0, "published_pct": 0.039},
+        {"label": "Wlodarczyk-Sroka+2020 (All Gaia field stars)", "n_obs": 288315, "eirp_w": 1.0e17, "r_sample_ly": 32600.0},
     ):
-        targeted.append({**s, "f95_upper": -math.log(0.05) / float(s["n_obs"])})
+        f95 = (float(s["published_pct"]) / 100.0) if "published_pct" in s else (-math.log(0.05) / float(s["n_obs"]))
+        targeted.append({**s, "f95_upper": f95})
+
+    extragalactic = {
+        "label": "Griffith+2015 (G-HAT WISE Type III gamma>0.85)",
+        "n_galaxies": 100000,
+        "f95_upper_per_galaxy": -math.log(0.05) / 100000.0,
+    }
 
     volume_horizons = []
     for r_det in (500.0, 1000.0, 5000.0, 15000.0, 50000.0):
@@ -101,7 +111,7 @@ def seti_upper_bound_limits() -> dict:
             "eirp_floor_w": eirp_scaled,
             "max_active_mw_95": max_ndot_L,
         })
-    return {"targeted": targeted, "volume_horizons": volume_horizons}
+    return {"targeted": targeted, "extragalactic": extragalactic, "volume_horizons": volume_horizons}
 
 
 def horizon_truncation_audit() -> list[dict]:
@@ -174,16 +184,21 @@ def compute_radial_ghz_profiles(
     t_grid: np.ndarray,
     r_scale_kpc: float = 2.6,
     lgrb_survival_5gyr_solar: float = 0.50,
+    sample_cut: str = "full",
 ) -> list[dict]:
     """Evaluate radial Milky Way Habitable Zone profiles across 7 APOGEE DR17 astroNN zones.
 
     Couples empirical zone age-metallicity distributions with an exponential thin-disk
     stellar surface density Sigma(R) ~ exp(-(R - R_sun)/R_d) (R_d = 2.6 kpc, R_sun = 8.2 kpc)
     calibrated so the Solar Annulus zone (7-9 kpc) reproduces 5-Gyr survival = 0.50
-    over 8.8-13.8 Gyr.
+    over 8.8-13.8 Gyr. Optional sample_cut selects sensitivity subsets ('full',
+    'thin_disk_z_le_0p5', 'tight_age_err_le_1p5').
     """
     rad_data = load_apogee_astronn_radial()
-    zones = rad_data["radial_zones"]
+    if sample_cut == "full":
+        zones = rad_data["radial_zones"]
+    else:
+        zones = rad_data["sensitivity_cuts"][sample_cut]["zones"]
     dt = float(t_grid[1] - t_grid[0])
     opz = np.array([t_to_one_plus_z(float(tv)) for tv in t_grid])
     sfh = np.array([psi_madau_dickinson(float(x)) for x in opz])
@@ -701,4 +716,78 @@ def imf_weighted_emergence_curve(
         "t10_rate": float(t_grid[np.where(rate_norm >= 0.10)[0][0]]) if max_r > 0 else 0.0,
         "t50_rate": float(t_grid[np.where(rate_norm >= 0.50)[0][0]]) if max_r > 0 else 0.0,
         "t_peak_rate": float(t_grid[int(np.argmax(rate_norm))]),
+    }
+
+
+def explore_open_bounds(t_grid: np.ndarray) -> dict:
+    """Quantify the three explicit open bounds documented in Section 6.
+
+    1. Radial scale-length (R_d in [2.1, 3.1] kpc; Bland-Hawthorn & Gerhard 2016)
+       and APOGEE astroNN sub-cuts (thin-disk |Z|<=0.5 kpc, sigma_age<=1.5 Gyr).
+    2. NASA Teff host stratification (FGK >= 4000 K vs M < 4000 K) and Hsu+2019
+       Type F/G/K separation with exact minimax [min, max] upper-limit brackets.
+    3. Uncalibrated biological / O2-land / duty-cycle / beaming parameters mapped
+       against local Breakthrough Listen (Price+2020, Wlodarczyk-Sroka+2020) and
+       extragalactic G-HAT (Griffith+2015) null bounds.
+    """
+    # Bound 1: Radial scale-length & vertical/age precision sensitivity
+    radial_matrix = []
+    for cut in ("full", "thin_disk_z_le_0p5", "tight_age_err_le_1p5"):
+        for r_d in (2.1, 2.6, 3.1):
+            prof = compute_radial_ghz_profiles(t_grid, r_scale_kpc=r_d, sample_cut=cut)
+            peak_z = max(prof, key=lambda z: z["rel_ring_yield_vs_solar"])
+            bulge_z = next(z for z in prof if z["key"] == "bulge_inner")
+            outer_z = next(z for z in prof if z["key"] == "far_outer_disk")
+            radial_matrix.append({
+                "sample_cut": cut,
+                "r_scale_kpc": r_d,
+                "peak_zone_key": peak_z["key"],
+                "peak_r_mid_kpc": peak_z["r_mid_kpc"],
+                "peak_rel_ring": peak_z["rel_ring_yield_vs_solar"],
+                "bulge_rel_per_star": bulge_z["rel_per_star_vs_solar"],
+                "bulge_rel_ring": bulge_z["rel_ring_yield_vs_solar"],
+                "outer_rel_ring": outer_z["rel_ring_yield_vs_solar"],
+                "peak_over_outer_ring": peak_z["rel_ring_yield_vs_solar"] / max(outer_z["rel_ring_yield_vs_solar"], 1e-12),
+            })
+
+    # Bound 2: Host spectral-type & upper-limit bracketing
+    exo_teff = load_nasa_exoplanets()["host_teff_splits"]
+    hsu = load_hsu2019_fgk()
+
+    # Bound 3: Beaming/duty-cycle relaxation on 95% Poisson non-detection ceilings
+    # Stellar radio ceilings scale as f_95_intrinsic = -ln(0.05) / (N_obs * d_duty * omega_frac);
+    # mid-IR Dyson waste heat (Griffith+2015) is quasi-isotropic (omega_frac = 1) per galaxy.
+    stellar_surveys = [
+        ("Price+2020 (50 pc, N=1,327, EIRP>=2e12 W)", 1327, 2.0e12),
+        ("Wlodarczyk-Sroka+2020 (50 pc, N=4,537, >=1e13 W)", 4537, 1.0e13),
+        ("Wlodarczyk-Sroka+2020 (200 pc, N=7,680, >=2.5e14 W)", 7680, 2.5e14),
+        ("Wlodarczyk-Sroka+2020 (Gaia beam, N=288,315, >=1e17 W)", 288315, 1.0e17),
+    ]
+    ln20 = -math.log(0.05)
+    seti_grid = []
+    for d_duty, omega_frac in ((1.0, 1.0), (0.1, 1.0), (0.1, 0.1), (0.01, 0.1)):
+        f_det = d_duty * omega_frac
+        row = {
+            "duty_cycle": d_duty,
+            "beaming_frac": omega_frac,
+            "f_detect": f_det,
+            "ceilings": {},
+            "extragalactic_type3_f95_per_gal": min(1.0, ln20 / (100000.0 * d_duty)),
+        }
+        for s_name, n_obs, eirp in stellar_surveys:
+            f95 = min(1.0, ln20 / (float(n_obs) * f_det))
+            row["ceilings"][s_name] = {
+                "eirp_w": eirp,
+                "f95_intrinsic_per_star": f95,
+                "max_active_mw_1e11_stars": f95 * 1.0e11,
+            }
+        seti_grid.append(row)
+
+    return {
+        "bound1_radial": radial_matrix,
+        "bound2_nasa_teff": exo_teff,
+        "bound2_hsu_brackets": hsu["upper_limit_brackets"],
+        "bound2_hsu_spectral_types": hsu["exopag_spectral_types"],
+        "bound3_seti_tradeoff": seti_grid,
+        "bound3_seti_benchmarks": seti_upper_bound_limits(),
     }

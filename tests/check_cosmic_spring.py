@@ -240,6 +240,30 @@ def run_checks() -> bool:
     )
     passes += 1
 
+    # 14. Open Bounds Exploration (R_d/thin-disk, Type F/G/K & Teff split, Beaming/Duty SETI)
+    total += 1
+    ob = csm.explore_open_bounds(t)
+    assert len(ob["bound1_radial"]) == 9
+    assert all(r["peak_zone_key"] in ("mid_inner_disk", "solar_annulus") for r in ob["bound1_radial"])
+    teff = ob["bound2_nasa_teff"]
+    assert teff["small_fgk_teff_ge_4000k"]["frac_ssto_impossible"] > teff["small_mdwarf_teff_lt_4000k"]["frac_ssto_impossible"]
+    assert teff["temperate_fgk_teff_ge_4000k"]["n"] == 1 and teff["temperate_mdwarf_teff_lt_4000k"]["n"] == 10
+    sp = ob["bound2_hsu_spectral_types"]
+    for sk in ("type_f", "type_g", "type_k"):
+        br = sp[sk]["p_10_80d_small_0p67_2p25"]["frac_ssto_bracket"]
+        assert 0.0 <= br[0] <= sp[sk]["p_10_80d_small_0p67_2p25"]["frac_ssto_det_only"] <= br[1] <= 1.0
+    wl = [s for s in ob["bound3_seti_benchmarks"]["targeted"] if "288,315" in str(s["n_obs"]) or s["n_obs"] == 288315][0]
+    assert wl["f95_upper"] < 2e-5
+    assert ob["bound3_seti_benchmarks"]["extragalactic"]["f95_upper_per_galaxy"] < 4e-5
+    print(
+        f"  [ok] [OPEN BOUNDS] 9/9 radial peak in 6.5-8.1kpc; NASA Teff SSTO imp FGK="
+        f"{teff['small_fgk_teff_ge_4000k']['frac_ssto_impossible']*100:.1f}% vs M="
+        f"{teff['small_mdwarf_teff_lt_4000k']['frac_ssto_impossible']*100:.1f}%; "
+        f"Hsu Type G 10-80d={sp['type_g']['p_10_80d_small_0p67_2p25']['frac_ssto_bracket']}; "
+        f"Gaia288k f95<{wl['f95_upper']:.1e}: PASS"
+    )
+    passes += 1
+
     print("=" * 80)
     print(f"TOTAL CHECKS: {passes} / {total} PASSED")
     print("=" * 80)

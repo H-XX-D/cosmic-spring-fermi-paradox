@@ -44,7 +44,7 @@ VIZIER_GCS_URL = (
 NASA_TAP_QUERY = (
     "select pl_name,hostname,pl_rade,pl_radeerr1,pl_radeerr2,"
     "pl_bmasse,pl_bmasseerr1,pl_bmasseerr2,pl_bmasselim,pl_bmassprov,"
-    "pl_dens,pl_eqt,pl_insol,st_met,st_age,discoverymethod "
+    "pl_dens,pl_eqt,pl_insol,st_met,st_age,st_teff,discoverymethod "
     "from ps where default_flag=1 and pl_rade is not null and pl_bmasse is not null "
     "and pl_rade > 0 and pl_bmasse > 0 and (pl_bmasselim = 0 or pl_bmasselim is null)"
 )
@@ -271,6 +271,7 @@ def parse_nasa_exoplanets(csv_path: str) -> dict:
                 continue
             eqt = float(r["pl_eqt"]) if r["pl_eqt"] else None
             insol = float(r["pl_insol"]) if r["pl_insol"] else None
+            steff = float(r["st_teff"]) if r.get("st_teff") else None
             vesc = 11186.0 * math.sqrt(mass / rad)
             vorb = vesc / math.sqrt(2.0)
             grel = mass / (rad ** 2)
@@ -284,6 +285,7 @@ def parse_nasa_exoplanets(csv_path: str) -> dict:
                 "dens_gcc": round(dens, 3),
                 "eqt_k": round(eqt, 1) if eqt is not None else None,
                 "insol_earth": round(insol, 3) if insol is not None else None,
+                "st_teff_k": round(steff, 1) if steff is not None else None,
                 "g_rel": round(grel, 3),
                 "dv_leo_km_s": round(dv_leo / 1000.0, 3),
                 "ssto_frac": round(p1, 6),
@@ -304,6 +306,12 @@ def parse_nasa_exoplanets(csv_path: str) -> dict:
         key=lambda x: x["dv_leo_km_s"],
     )
 
+    def _by_teff(rows_list: list[dict], fgk: bool) -> list[dict]:
+        return [
+            p for p in rows_list
+            if p["st_teff_k"] is not None and (p["st_teff_k"] >= 4000.0 if fgk else p["st_teff_k"] < 4000.0)
+        ]
+
     return {
         "source": "NASA Exoplanet Archive Planetary Systems (ps, default_flag=1)",
         "url": NASA_TAP_URL,
@@ -317,6 +325,16 @@ def parse_nasa_exoplanets(csv_path: str) -> dict:
             "rocky_r_le_1p6": _subset_launch_summary(rocky_16, earth_pay3),
             "dense_rocky_r_le_2p0_rho_ge_3p5": _subset_launch_summary(dense_rocky, earth_pay3),
             "temperate_small_r_le_2p5": _subset_launch_summary(temperate_small, earth_pay3),
+        },
+        "host_teff_splits": {
+            "small_fgk_teff_ge_4000k": _subset_launch_summary(_by_teff(small, True), earth_pay3),
+            "small_mdwarf_teff_lt_4000k": _subset_launch_summary(_by_teff(small, False), earth_pay3),
+            "small_unclassified_teff_n": sum(1 for p in small if p["st_teff_k"] is None),
+            "rocky_fgk_teff_ge_4000k": _subset_launch_summary(_by_teff(rocky_16, True), earth_pay3),
+            "rocky_mdwarf_teff_lt_4000k": _subset_launch_summary(_by_teff(rocky_16, False), earth_pay3),
+            "temperate_fgk_teff_ge_4000k": _subset_launch_summary(_by_teff(temperate_small, True), earth_pay3),
+            "temperate_mdwarf_teff_lt_4000k": _subset_launch_summary(_by_teff(temperate_small, False), earth_pay3),
+            "temperate_unclassified_teff_n": sum(1 for p in temperate_small if p["st_teff_k"] is None),
         },
         "small_planets": small,
         "temperate_small_planets": temperate_small,
@@ -438,7 +456,32 @@ def parse_apogee_astronn_radial(fits_path: str) -> dict:
         feh_err = np.asarray(d["FE_H_ERR"], dtype=float)
         logg = np.asarray(d["LOGG"], dtype=float)
 
-    m = (
+    def _bin_zones(mask: np.ndarray, include_bins: bool = True) -> list[dict]:
+        tb = T_UNIVERSE_GYR - age[mask]
+        feh_c = feh[mask]
+        galr_c = galr[mask]
+        out = []
+        for key, label, rlo, rhi, rmid in radial_zones:
+            mz = (galr_c >= rlo) & (galr_c < rhi)
+            z_arr = 10.0 ** feh_c[mz]
+            row = {
+                "key": key,
+                "label": label,
+                "r_lo_kpc": rlo,
+                "r_hi_kpc": rhi,
+                "r_mid_kpc": round(float(np.median(galr_c[mz])), 3) if np.any(mz) else rmid,
+                "n": int(np.sum(mz)),
+                "feh_p16": round(float(np.percentile(feh_c[mz], 16)), 4),
+                "feh_p50": round(float(np.median(feh_c[mz])), 4),
+                "feh_p84": round(float(np.percentile(feh_c[mz], 84)), 4),
+                "frac_above_zcrit_all": round(float(np.mean(z_arr >= 0.38)), 4),
+            }
+            if include_bins:
+                row["bins"] = compute_bins(tb[mz], feh_c[mz])
+            out.append(row)
+        return out
+
+    base_mask = (
         np.isfinite(age) & np.isfinite(galr) & np.isfinite(galz) & np.isfinite(feh)
         & np.isfinite(age_err) & np.isfinite(logg) & np.isfinite(feh_err)
         & (age > 0.0) & (age <= T_UNIVERSE_GYR)
@@ -446,9 +489,8 @@ def parse_apogee_astronn_radial(fits_path: str) -> dict:
         & (logg >= 0.5) & (logg <= 3.6)
         & (np.abs(galz) <= 2.0)
     )
-    tb = T_UNIVERSE_GYR - age[m]
-    feh_c = feh[m]
-    galr_c = galr[m]
+    thin_mask = base_mask & (np.abs(galz) <= 0.5)
+    tight_age_mask = base_mask & (age_err <= 1.5)
 
     radial_zones = [
         ("bulge_inner", "Bulge / Inner Bar (0-4 kpc)", 0.0, 4.0, 2.5),
@@ -459,23 +501,7 @@ def parse_apogee_astronn_radial(fits_path: str) -> dict:
         ("flared_outer_disk", "Flared Outer Disk (11-13 kpc)", 11.0, 13.0, 12.0),
         ("far_outer_disk", "Far Outer Disk (13-18 kpc)", 13.0, 18.0, 14.5),
     ]
-    zones_out = []
-    for key, label, rlo, rhi, rmid in radial_zones:
-        mz = (galr_c >= rlo) & (galr_c < rhi)
-        z_arr = 10.0 ** feh_c[mz]
-        zones_out.append({
-            "key": key,
-            "label": label,
-            "r_lo_kpc": rlo,
-            "r_hi_kpc": rhi,
-            "r_mid_kpc": round(float(np.median(galr_c[mz])), 3) if np.any(mz) else rmid,
-            "n": int(np.sum(mz)),
-            "feh_p16": round(float(np.percentile(feh_c[mz], 16)), 4),
-            "feh_p50": round(float(np.median(feh_c[mz])), 4),
-            "feh_p84": round(float(np.percentile(feh_c[mz], 84)), 4),
-            "frac_above_zcrit_all": round(float(np.mean(z_arr >= 0.38)), 4),
-            "bins": compute_bins(tb[mz], feh_c[mz]),
-        })
+    zones_out = _bin_zones(base_mask, include_bins=True)
 
     return {
         "source": "APOGEE DR17 astroNN VAC (Leung & Bovy 2019; Mackereth et al. 2019; Abdurro'uf et al. 2022)",
@@ -483,77 +509,169 @@ def parse_apogee_astronn_radial(fits_path: str) -> dict:
         "raw_fits_sha256": sha256_file(fits_path),
         "raw_rows": int(n_raw),
         "quality_cuts": "0<age_lowess_correct<=13.8 Gyr, age_total_error<=2.5 Gyr, FE_H_ERR<=0.15, 0.5<=LOGG<=3.6, |galz|<=2.0 kpc",
-        "n_clean_total": int(np.sum(m)),
+        "n_clean_total": int(np.sum(base_mask)),
         "radial_zones": zones_out,
+        "sensitivity_cuts": {
+            "thin_disk_z_le_0p5": {
+                "n_clean_total": int(np.sum(thin_mask)),
+                "zones": _bin_zones(thin_mask, include_bins=True),
+            },
+            "tight_age_err_le_1p5": {
+                "n_clean_total": int(np.sum(tight_age_mask)),
+                "zones": _bin_zones(tight_age_mask, include_bins=True),
+            },
+        },
     }
 
 
 HSU2019_URL = "https://arxiv.org/e-print/1902.01417"
 
 
+def _parse_hsu_cell(val_str: str) -> tuple[float, bool]:
+    if val_str.startswith("<"):
+        return float(re.sub(r"\\times10\^\{([^}]+)\}", r"e\1", val_str[1:])), True
+    val_clean = re.sub(r"\^\{[^}]+\}_\{[^}]+\}", "", val_str)
+    return float(re.sub(r"\\times10\^\{([^}]+)\}", r"e\1", val_clean)), False
+
+
 def parse_hsu2019_fgk(tar_path: str) -> dict:
-    """Parse Hsu et al. (2019, AJ 158, 109) Table 1 FGK completeness-corrected occurrence rates."""
+    """Parse Hsu et al. (2019, AJ 158, 109) Table 1 (all FGK) and Table 3 (Type F/G/K split)."""
     with tarfile.open(tar_path, mode="r:gz") as tf:
         tex = tf.extractfile("DR25_Rates_Paper_Rev3_Clean.tex").read().decode("utf-8", "ignore")
-    m = re.search(r"\\begin\{deluxetable\*\}\{rrrr\}.*?\\label\{tab:occ_rates\}.*?\\end\{deluxetable\*\}", tex, re.S)
-    if not m:
-        raise RuntimeError("Could not locate Hsu+2019 tab:occ_rates in LaTeX source")
 
-    rows = []
-    for line in m.group(0).splitlines():
-        clean = re.sub(r"\\phn\s*", "", line).replace("$", "").strip()
-        if "&" not in clean or not clean[0].isdigit():
-            continue
-        parts = [p.strip().rstrip("\\") for p in clean.split("&")]
-        if len(parts) < 3 or "-" not in parts[0] or "-" not in parts[1]:
-            continue
-        plo, phi = map(float, parts[0].split("-"))
-        rlo, rhi = map(float, parts[1].split("-"))
-        val_str = parts[2]
-        if val_str.startswith("<"):
-            is_ul = True
-            rate = float(re.sub(r"\\times10\^\{([^}]+)\}", r"e\1", val_str[1:]))
-        else:
-            is_ul = False
-            val_clean = re.sub(r"\^\{[^}]+\}_\{[^}]+\}", "", val_str)
-            rate = float(re.sub(r"\\times10\^\{([^}]+)\}", r"e\1", val_clean))
-        rows.append((plo, phi, rlo, rhi, rate, is_ul))
+    def _extract_table(label: str, min_cols: int, col_indices: list[int]) -> dict[int, list[tuple]]:
+        label_pos = tex.find(f"\\label{{{label}}}")
+        if label_pos == -1:
+            raise RuntimeError(f"Could not locate Hsu+2019 {label} in LaTeX source")
+        t_start = tex.rfind(r"\begin{deluxetable", 0, label_pos)
+        t_end = tex.find(r"\end{deluxetable", label_pos)
+        if t_start == -1 or t_end == -1:
+            raise RuntimeError(f"Could not isolate Hsu+2019 {label} table bounds")
+        parsed: dict[int, list[tuple]] = {ci: [] for ci in col_indices}
+        range_re = re.compile(r"^\d+(?:\.\d+)?-\d+(?:\.\d+)?$")
+        for line in tex[t_start:t_end].splitlines():
+            clean = re.sub(r"\\phn\s*", "", line).replace("$", "").strip()
+            if "&" not in clean or not clean[0].isdigit():
+                continue
+            parts = [p.strip().rstrip("\\") for p in clean.split("&")]
+            if len(parts) < min_cols or not range_re.match(parts[0]) or not range_re.match(parts[1]):
+                continue
+            plo, phi = map(float, parts[0].split("-"))
+            rlo, rhi = map(float, parts[1].split("-"))
+            for ci in col_indices:
+                rate, is_ul = _parse_hsu_cell(parts[ci])
+                parsed[ci].append((plo, phi, rlo, rhi, rate, is_ul))
+        return parsed
+
+    rows = _extract_table("tab:occ_rates", 3, [2])[2]
+    exopag_cols = _extract_table("tab:exopag_occ_rates", 5, [2, 3, 4])
 
     earth_dv = 11186.0 / math.sqrt(2.0) + 1500.0
     earth_pay3 = _stage_payload(earth_dv, 3)
 
-    def _eval_window(plo_min: float, phi_max: float, rmin: float, rmax: float, pure_rocky: bool) -> dict:
-        sub = [x for x in rows if x[0] >= plo_min and x[1] <= phi_max and x[2] >= rmin and x[3] <= rmax]
+    def _cell_fractions(rlo: float, rhi: float, pure_rocky: bool) -> tuple[float, float, float]:
+        rs = np.linspace(rlo, rhi, 25)
+        masses = np.where(pure_rocky | (rs <= 1.6), 0.90 * (rs ** 3.45), 1.74 * (rs ** 1.58))
+        dvs = (11186.0 * np.sqrt(masses / rs)) / math.sqrt(2.0) + 1500.0 * np.sqrt(masses / (rs ** 2))
+        p1s = np.array([_stage_payload(float(dv), 1) for dv in dvs])
+        p3s = np.array([_stage_payload(float(dv), 3) for dv in dvs])
+        return float(np.mean(p1s == 0.0)), float(np.mean(p3s < earth_pay3)), float(np.mean(p3s < 0.03))
+
+    def _eval_window(row_list: list[tuple], plo_min: float, phi_max: float, rmin: float, rmax: float, pure_rocky: bool) -> dict:
+        sub = [x for x in row_list if x[0] >= plo_min and x[1] <= phi_max and x[2] >= rmin and x[3] <= rmax]
         tot_rate = sum(0.0 if x[5] else x[4] for x in sub)
         w_ssto, w_e3, w_3p = 0.0, 0.0, 0.0
         for _, _, rlo, rhi, rate, is_ul in sub:
             if is_ul or rate <= 0.0:
                 continue
-            rs = np.linspace(rlo, rhi, 25)
-            masses = np.where(pure_rocky | (rs <= 1.6), 0.90 * (rs ** 3.45), 1.74 * (rs ** 1.58))
-            dvs = (11186.0 * np.sqrt(masses / rs)) / math.sqrt(2.0) + 1500.0 * np.sqrt(masses / (rs ** 2))
-            p1s = np.array([_stage_payload(float(dv), 1) for dv in dvs])
-            p3s = np.array([_stage_payload(float(dv), 3) for dv in dvs])
-            w_ssto += rate * float(np.mean(p1s == 0.0))
-            w_e3 += rate * float(np.mean(p3s < earth_pay3))
-            w_3p += rate * float(np.mean(p3s < 0.03))
+            f_ssto, f_e3, f_3p = _cell_fractions(rlo, rhi, pure_rocky)
+            w_ssto += rate * f_ssto
+            w_e3 += rate * f_e3
+            w_3p += rate * f_3p
         return {
             "occ_per_fgk_star": round(tot_rate, 4),
-            "frac_ssto_impossible": round(w_ssto / tot_rate, 4),
-            "frac_below_earth_pay3": round(w_e3 / tot_rate, 4),
-            "frac_below_3pct_pay3": round(w_3p / tot_rate, 4),
+            "frac_ssto_impossible": round(w_ssto / tot_rate, 4) if tot_rate > 0 else 0.0,
+            "frac_below_earth_pay3": round(w_e3 / tot_rate, 4) if tot_rate > 0 else 0.0,
+            "frac_below_3pct_pay3": round(w_3p / tot_rate, 4) if tot_rate > 0 else 0.0,
+        }
+
+    def _exact_ratio_extrema(det_w: float, det_n: float, ul_terms: list[tuple[float, float]]) -> list[float]:
+        """Exact min and max of (det_w + sum f_j u_j)/(det_n + sum u_j) for u_j in [0, UL_j]."""
+        def _solve(maximize: bool) -> float:
+            # Start at interior/detected point or midpoint if det_n == 0
+            u = [0.5 * r for r, _ in ul_terms] if det_n == 0.0 else [0.0 for _ in ul_terms]
+            for _ in range(32):
+                num = det_w + sum(f * ui for ui, (_, f) in zip(u, ul_terms))
+                den = det_n + sum(u)
+                lam = (num / den) if den > 0.0 else 0.0
+                new_u = [
+                    r if ((f > lam) if maximize else (f < lam)) else 0.0
+                    for r, f in ul_terms
+                ]
+                if new_u == u and den > 0.0:
+                    return round(lam, 4)
+                u = new_u
+            num = det_w + sum(f * ui for ui, (_, f) in zip(u, ul_terms))
+            den = det_n + sum(u)
+            return round((num / den) if den > 0.0 else 0.0, 4)
+
+        return [_solve(False), _solve(True)]
+
+    def _eval_bracket(row_list: list[tuple], plo_min: float, phi_max: float, rmin: float, rmax: float, pure_rocky: bool) -> dict:
+        """Exact [min, max] bracket over upper-limit cells u_j in [0, UL_j]."""
+        sub = [x for x in row_list if x[0] >= plo_min and x[1] <= phi_max and x[2] >= rmin and x[3] <= rmax]
+        det_rate, ul_rate = 0.0, 0.0
+        w_ssto_det, w_e3_det = 0.0, 0.0
+        ul_ssto_terms, ul_e3_terms = [], []
+        for _, _, rlo, rhi, rate, is_ul in sub:
+            f_ssto, f_e3, _ = _cell_fractions(rlo, rhi, pure_rocky)
+            if is_ul:
+                ul_rate += rate
+                ul_ssto_terms.append((rate, f_ssto))
+                ul_e3_terms.append((rate, f_e3))
+            else:
+                det_rate += rate
+                w_ssto_det += rate * f_ssto
+                w_e3_det += rate * f_e3
+        ssto_det_only = (w_ssto_det / det_rate) if det_rate > 0 else None
+        e3_det_only = (w_e3_det / det_rate) if det_rate > 0 else None
+        return {
+            "n_cells": len(sub),
+            "n_upper_limit_cells": len(ul_ssto_terms),
+            "occ_detected_only": round(det_rate, 4),
+            "occ_with_ul_ceiling": round(det_rate + ul_rate, 4),
+            "frac_ssto_det_only": round(ssto_det_only, 4) if ssto_det_only is not None else None,
+            "frac_ssto_bracket": _exact_ratio_extrema(w_ssto_det, det_rate, ul_ssto_terms),
+            "frac_below_earth_pay3_det_only": round(e3_det_only, 4) if e3_det_only is not None else None,
+            "frac_below_earth_pay3_bracket": _exact_ratio_extrema(w_e3_det, det_rate, ul_e3_terms),
+        }
+
+    spectral_out = {}
+    for sp_name, col_idx in [("type_f", 2), ("type_g", 3), ("type_k", 4)]:
+        sp_rows = exopag_cols[col_idx]
+        spectral_out[sp_name] = {
+            "p_10_80d_small_0p67_2p25": _eval_bracket(sp_rows, 10.0, 80.0, 0.67, 2.25, False),
+            "p_10_320d_small_0p67_2p25": _eval_bracket(sp_rows, 10.0, 320.0, 0.67, 2.25, False),
+            "p_10_320d_rocky_0p67_1p50": _eval_bracket(sp_rows, 10.0, 320.0, 0.67, 1.50, True),
+            "p_80_320d_hz_small_0p67_2p25": _eval_bracket(sp_rows, 80.0, 320.0, 0.67, 2.25, False),
         }
 
     return {
-        "source": "Hsu et al. (2019), AJ 158, 109, Table 1 (Combined Detection & Vetting Efficiency, FGK hosts)",
+        "source": "Hsu et al. (2019), AJ 158, 109, Table 1 (Combined Detection & Vetting Efficiency, FGK hosts) & Table 3 (Type F/G/K ExoPAG grid)",
         "url": HSU2019_URL,
         "raw_tar_sha256": sha256_file(tar_path),
         "regimes": {
-            "fgk_1_16d_small_0p5_2p5": _eval_window(1.0, 16.0, 0.50, 2.50, False),
-            "fgk_1_16d_rocky_0p5_1p5": _eval_window(1.0, 16.0, 0.50, 1.50, True),
-            "fgk_0p5_64d_small_0p75_2p5": _eval_window(0.5, 64.0, 0.75, 2.50, False),
-            "fgk_0p5_64d_rocky_0p75_1p5": _eval_window(0.5, 64.0, 0.75, 1.50, True),
+            "fgk_1_16d_small_0p5_2p5": _eval_window(rows, 1.0, 16.0, 0.50, 2.50, False),
+            "fgk_1_16d_rocky_0p5_1p5": _eval_window(rows, 1.0, 16.0, 0.50, 1.50, True),
+            "fgk_0p5_64d_small_0p75_2p5": _eval_window(rows, 0.5, 64.0, 0.75, 2.50, False),
+            "fgk_0p5_64d_rocky_0p75_1p5": _eval_window(rows, 0.5, 64.0, 0.75, 1.50, True),
         },
+        "upper_limit_brackets": {
+            "fgk_0p5_256d_small_0p75_2p5": _eval_bracket(rows, 0.5, 256.0, 0.75, 2.50, False),
+            "fgk_64_256d_small_0p75_2p5": _eval_bracket(rows, 64.0, 256.0, 0.75, 2.50, False),
+            "fgk_64_256d_rocky_0p75_1p5": _eval_bracket(rows, 64.0, 256.0, 0.75, 1.50, True),
+        },
+        "exopag_spectral_types": spectral_out,
     }
 
 

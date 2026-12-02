@@ -694,6 +694,191 @@ def main() -> int:
     plt.savefig(fig7, bbox_inches="tight")
     plt.close()
 
+    # Table 8 + Figure 8: Open Bounds Stress Test (Radial Systematics, Type F/G/K & Teff, Beaming/Duty SETI)
+    ob = csm.explore_open_bounds(t)
+    tab8_path = os.path.join(paper_dir, "table_open_bounds.tex")
+    with open(tab8_path, "w", encoding="utf-8") as f:
+        f.write(r"\begin{table*}[t]" + "\n")
+        f.write(r"\centering" + "\n")
+        f.write(r"\caption{Quantitative Stress Test of Section~6 Open Bounds: Disk Scale/Cut Stability, Spectral-Type \& Upper-Limit Brackets, and SETI Beaming/Duty-Cycle Ceilings}" + "\n")
+        f.write(r"\label{tab:open_bounds}" + "\n")
+        f.write(r"\resizebox{\textwidth}{!}{" + "\n")
+        f.write(r"\begin{tabular}{llccc}" + "\n")
+        f.write(r"\hline\hline" + "\n")
+        f.write(r"Open Bound & Empirical / Parametric Subset & Primary Metric & Bracket / Span & Regime Impact \\" + "\n")
+        f.write(r"\hline" + "\n")
+        rad_full_21 = next(r for r in ob["bound1_radial"] if r["sample_cut"] == "full" and r["r_scale_kpc"] == 2.1)
+        rad_full_31 = next(r for r in ob["bound1_radial"] if r["sample_cut"] == "full" and r["r_scale_kpc"] == 3.1)
+        rad_thin = next(r for r in ob["bound1_radial"] if r["sample_cut"] == "thin_disk_z_le_0p5" and r["r_scale_kpc"] == 2.6)
+        rad_tight = next(r for r in ob["bound1_radial"] if r["sample_cut"] == "tight_age_err_le_1p5" and r["r_scale_kpc"] == 2.6)
+        f.write(
+            f"1a. Radial $R_d$ Sweep & APOGEE Full ($R_d=2.1$--$3.1$ kpc) & "
+            f"Peak $r={rad_full_21['peak_r_mid_kpc']:.2f}$ kpc & "
+            f"Bulge/Solar: {rad_full_21['bulge_rel_per_star']:.2f}--{rad_full_31['bulge_rel_per_star']:.2f}$\\times$ & "
+            f"Peak locked at 6.5--8.1 kpc \\\\\n"
+        )
+        f.write(
+            f"1b. Plane \\& Age Cuts & Thin ($|Z|\\le 0.5$ kpc) vs Tight ($\\sigma_t\\le 1.5$ Gyr) & "
+            f"Peak/Outer: {rad_thin['peak_over_outer_ring']:.1f}$\\times$ / {rad_tight['peak_over_outer_ring']:.1f}$\\times$ & "
+            f"Bulge/Solar: {rad_thin['bulge_rel_per_star']:.2f}--{rad_tight['bulge_rel_per_star']:.2f}$\\times$ & "
+            f"Sharpens thin-disk peak \\\\\n"
+        )
+        te = ob["bound2_nasa_teff"]
+        s_fgk, s_m = te["small_fgk_teff_ge_4000k"], te["small_mdwarf_teff_lt_4000k"]
+        r_fgk, r_m = te["rocky_fgk_teff_ge_4000k"], te["rocky_mdwarf_teff_lt_4000k"]
+        t_fgk, t_m = te["temperate_fgk_teff_ge_4000k"], te["temperate_mdwarf_teff_lt_4000k"]
+        f.write(
+            f"2a. NASA $T_{{\\mathrm{{eff}}}}$ Split & Small $R\\le 2.5 R_\\oplus$: FGK ($N={s_fgk['n']}$) vs M ($N={s_m['n']}$) & "
+            f"$\\Delta v_{{50}}={s_fgk['dv_leo_p50_km_s']:.2f}$ vs {s_m['dv_leo_p50_km_s']:.2f} km/s & "
+            f"SSTO imp: {s_fgk['frac_ssto_impossible']*100:.1f}\\% vs {s_m['frac_ssto_impossible']*100:.1f}\\% & "
+            f"FGK hosts tighter than M \\\\\n"
+        )
+        f.write(
+            f"2b. NASA Rocky \\& HZ & Rocky $R\\le 1.6 R_\\oplus$: FGK ($N={r_fgk['n']}$) vs M ($N={r_m['n']}$) & "
+            f"SSTO imp: {r_fgk['frac_ssto_impossible']*100:.1f}\\% vs {r_m['frac_ssto_impossible']*100:.1f}\\% & "
+            f"Temp. $N$: {t_fgk['n']} FGK (TOI-2093c) / {t_m['n']} M & "
+            f"G-dwarf HZ unmeasured \\\\\n"
+        )
+        sp = ob["bound2_hsu_spectral_types"]
+        hb = ob["bound2_hsu_brackets"]
+        tg10, tk10 = sp["type_g"]["p_10_80d_small_0p67_2p25"], sp["type_k"]["p_10_80d_small_0p67_2p25"]
+        tg80, tk80 = sp["type_g"]["p_80_320d_hz_small_0p67_2p25"], sp["type_k"]["p_80_320d_hz_small_0p67_2p25"]
+        h256 = hb["fgk_0p5_256d_small_0p75_2p5"]
+        f.write(
+            f"2c. Hsu+19 G vs K (10--80 d) & $0.67$--$2.25\\,R_\\oplus$ (UL minimax) & "
+            f"Det med: {tg10['frac_ssto_det_only']*100:.1f}\\% (G), {tk10['frac_ssto_det_only']*100:.1f}\\% (K) & "
+            f"[{tg10['frac_ssto_bracket'][0]*100:.1f}--{tg10['frac_ssto_bracket'][1]*100:.1f}]\\% / "
+            f"[{tk10['frac_ssto_bracket'][0]*100:.1f}--{tk10['frac_ssto_bracket'][1]*100:.1f}]\\% & "
+            f"Both G \\& K constrained \\\\\n"
+        )
+        f.write(
+            f"2d. Hsu+19 HZ (80--320 d) & Type G ({tg80['n_upper_limit_cells']}/6 UL) vs Type K ({tk80['n_upper_limit_cells']}/6 UL) & "
+            f"Det med: {tg80['frac_ssto_det_only']*100:.0f}\\% (G), {tk80['frac_ssto_det_only']*100:.1f}\\% (K) & "
+            f"[{tg80['frac_ssto_bracket'][0]*100:.1f}--{tg80['frac_ssto_bracket'][1]*100:.0f}]\\% / "
+            f"[{tk80['frac_ssto_bracket'][0]*100:.1f}--{tk80['frac_ssto_bracket'][1]*100:.1f}]\\% & "
+            f"Small-$R$ ULs widen G/K HZ \\\\\n"
+        )
+        f.write(
+            f"2e. Hsu+19 FGK (0.5--256 d) & All FGK $0.75$--$2.5\\,R_\\oplus$ ({h256['n_upper_limit_cells']}/54 UL) & "
+            f"Det med: {h256['frac_ssto_det_only']*100:.1f}\\% SSTO imp & "
+            f"Exact bracket: [{h256['frac_ssto_bracket'][0]*100:.1f}--{h256['frac_ssto_bracket'][1]*100:.1f}]\\% & "
+            f"$\\ge 34\\%$ floor survives ULs \\\\\n"
+        )
+        sg_iso = ob["bound3_seti_tradeoff"][0]
+        sg_01 = ob["bound3_seti_tradeoff"][2]
+        wl288_iso = sg_iso["ceilings"]["Wlodarczyk-Sroka+2020 (Gaia beam, N=288,315, >=1e17 W)"]["f95_intrinsic_per_star"]
+        wl288_01 = sg_01["ceilings"]["Wlodarczyk-Sroka+2020 (Gaia beam, N=288,315, >=1e17 W)"]["f95_intrinsic_per_star"]
+        pr_01 = sg_01["ceilings"]["Price+2020 (50 pc, N=1,327, >=2e12 W)"]["f95_intrinsic_per_star"] if "Price+2020 (50 pc, N=1,327, >=2e12 W)" in sg_01["ceilings"] else sg_01["ceilings"]["Price+2020 (50 pc, N=1,327, EIRP>=2e12 W)"]["f95_intrinsic_per_star"]
+        f.write(
+            f"3a. Gaia Field SETI & Wlodarczyk-Sroka+20 ($N=288,315$; $50$ pc $f_{{95}}<0.066\\%$) & "
+            f"Isotropic $f_{{95}}<{wl288_iso*100:.4f}\\%$ & "
+            f"$f_{{\\mathrm{{det}}}}=0.01$: $f_{{95}}<{wl288_01*100:.3f}\\%$ (Price $<{pr_01*100:.1f}\\%$) & "
+            f"Tightens at high EIRP \\\\\n"
+        )
+        f.write(
+            f"3b. Extragalactic Type III & Griffith+15 G-HAT WISE ($N\\approx 10^5$ gal.) & "
+            f"$d=1$: $f_{{95,\\mathrm{{gal}}}}<{sg_iso['extragalactic_type3_f95_per_gal']*100:.4f}\\%$ & "
+            f"$d=0.1$: $f_{{95,\\mathrm{{gal}}}}<{ob['bound3_seti_tradeoff'][1]['extragalactic_type3_f95_per_gal']*100:.3f}\\%$ & "
+            f"Rules out cosmic Type III \\\\\n"
+        )
+        f.write(r"\hline\hline" + "\n")
+        f.write(r"\end{tabular}}" + "\n")
+        f.write(r"\end{table*}" + "\n")
+
+    fig8 = os.path.join(paper_dir, "fig8_open_bounds.pdf")
+    fig, axes = plt.subplots(1, 3, figsize=(12.4, 3.9))
+
+    # Panel A: Bound 1 radial envelope
+    ax_a = axes[0]
+    cuts_meta = [
+        ("full", "Full |Z|<=2.0 kpc", "black", "-"),
+        ("thin_disk_z_le_0p5", "Thin Disk |Z|<=0.5 kpc", "tab:blue", "--"),
+        ("tight_age_err_le_1p5", "Tight Age err<=1.5 Gyr", "tab:orange", "-."),
+    ]
+    for cut_key, lbl, col, ls in cuts_meta:
+        profs = {r_d: csm.compute_radial_ghz_profiles(t, r_scale_kpc=r_d, sample_cut=cut_key) for r_d in (2.1, 2.6, 3.1)}
+        rmids = [z["r_mid_kpc"] for z in profs[2.6]]
+        ymid = [z["rel_ring_yield_vs_solar"] for z in profs[2.6]]
+        ylo = [min(profs[2.1][i]["rel_ring_yield_vs_solar"], profs[3.1][i]["rel_ring_yield_vs_solar"]) for i in range(len(rmids))]
+        yhi = [max(profs[2.1][i]["rel_ring_yield_vs_solar"], profs[3.1][i]["rel_ring_yield_vs_solar"]) for i in range(len(rmids))]
+        ax_a.plot(rmids, ymid, color=col, ls=ls, marker="o", ms=4, lw=1.8, label=lbl)
+        ax_a.fill_between(rmids, ylo, yhi, color=col, alpha=0.14)
+    ax_a.axvspan(6.3, 8.3, color="gold", alpha=0.16, label="6.5-8.1 kpc peak zone")
+    ax_a.set_xlabel("Galactocentric Radius $R$ (kpc)")
+    ax_a.set_ylabel("Emergence Ring Yield (vs. Solar)")
+    ax_a.set_title("Bound 1: $R_d \\in [2.1,3.1]$ kpc & Cuts")
+    ax_a.grid(True, alpha=0.25)
+    ax_a.legend(loc="upper right", fontsize=6.8)
+
+    # Panel B: Bound 2 Type F/G/K & UL Minimax Brackets + NASA Teff split
+    ax_b = axes[1]
+    labels_b = [
+        "NASA FGK\nR<=2.5", "NASA M\nR<=2.5",
+        "Hsu F\n10-80d", "Hsu G\n10-80d", "Hsu K\n10-80d",
+        "Hsu G\n80-320d", "Hsu K\n80-320d",
+    ]
+    det_vals = [
+        te["small_fgk_teff_ge_4000k"]["frac_ssto_impossible"] * 100,
+        te["small_mdwarf_teff_lt_4000k"]["frac_ssto_impossible"] * 100,
+        sp["type_f"]["p_10_80d_small_0p67_2p25"]["frac_ssto_det_only"] * 100,
+        sp["type_g"]["p_10_80d_small_0p67_2p25"]["frac_ssto_det_only"] * 100,
+        sp["type_k"]["p_10_80d_small_0p67_2p25"]["frac_ssto_det_only"] * 100,
+        sp["type_g"]["p_80_320d_hz_small_0p67_2p25"]["frac_ssto_det_only"] * 100,
+        sp["type_k"]["p_80_320d_hz_small_0p67_2p25"]["frac_ssto_det_only"] * 100,
+    ]
+    lo_b = [
+        det_vals[0], det_vals[1],
+        sp["type_f"]["p_10_80d_small_0p67_2p25"]["frac_ssto_bracket"][0] * 100,
+        sp["type_g"]["p_10_80d_small_0p67_2p25"]["frac_ssto_bracket"][0] * 100,
+        sp["type_k"]["p_10_80d_small_0p67_2p25"]["frac_ssto_bracket"][0] * 100,
+        sp["type_g"]["p_80_320d_hz_small_0p67_2p25"]["frac_ssto_bracket"][0] * 100,
+        sp["type_k"]["p_80_320d_hz_small_0p67_2p25"]["frac_ssto_bracket"][0] * 100,
+    ]
+    hi_b = [
+        det_vals[0], det_vals[1],
+        sp["type_f"]["p_10_80d_small_0p67_2p25"]["frac_ssto_bracket"][1] * 100,
+        sp["type_g"]["p_10_80d_small_0p67_2p25"]["frac_ssto_bracket"][1] * 100,
+        sp["type_k"]["p_10_80d_small_0p67_2p25"]["frac_ssto_bracket"][1] * 100,
+        sp["type_g"]["p_80_320d_hz_small_0p67_2p25"]["frac_ssto_bracket"][1] * 100,
+        sp["type_k"]["p_80_320d_hz_small_0p67_2p25"]["frac_ssto_bracket"][1] * 100,
+    ]
+    xs = np.arange(len(labels_b))
+    cols_b = ["tab:purple", "tab:green", "tab:cyan", "tab:orange", "tab:red", "tab:orange", "tab:red"]
+    for xi, lo_v, hi_v, dv, cb in zip(xs, lo_b, hi_b, det_vals, cols_b):
+        if hi_v > lo_v + 0.1:
+            ax_b.vlines(xi, lo_v, hi_v, color=cb, lw=5.5, alpha=0.45)
+        ax_b.scatter([xi], [dv], color=cb, edgecolor="black", s=55, zorder=5)
+    ax_b.set_xticks(xs)
+    ax_b.set_xticklabels(labels_b, fontsize=7.0)
+    ax_b.set_ylim(0, 108)
+    ax_b.set_ylabel("SSTO-Impossible Fraction (%)")
+    ax_b.set_title("Bound 2: $T_{\\mathrm{eff}}$ Split & UL Brackets")
+    ax_b.grid(True, axis="y", alpha=0.25)
+
+    # Panel C: Bound 3 Beaming & Duty Cycle relaxation of SETI bounds
+    ax_c = axes[2]
+    fdet_grid = np.logspace(-3, 0, 80)
+    ln20 = -math.log(0.05)
+    for lbl, n_obs, col, ls in (
+        ("Price+20 (50 pc, N=1,327)", 1327, "tab:blue", "-"),
+        ("Wlodarczyk+20 (50 pc, N=4,537)", 4537, "tab:green", "--"),
+        ("Wlodarczyk+20 (Gaia N=288,315)", 288315, "black", "-"),
+        ("Griffith+15 Type III (10^5 gal)", 100000, "tab:red", "-."),
+    ):
+        ys = np.minimum(1.0, ln20 / (float(n_obs) * fdet_grid))
+        ax_c.plot(fdet_grid, ys, color=col, ls=ls, lw=1.9, label=lbl)
+    ax_c.set_xscale("log")
+    ax_c.set_yscale("log")
+    ax_c.set_xlabel("Detectability Factor $d_{\\mathrm{duty}} (\\Omega/4\\pi)$")
+    ax_c.set_ylabel("95% Ceiling $f_{95}$ (per star or galaxy)")
+    ax_c.set_title("Bound 3: Beaming/Duty Relaxation")
+    ax_c.grid(True, which="both", alpha=0.22)
+    ax_c.legend(loc="lower left", fontsize=6.7)
+
+    fig.tight_layout()
+    plt.savefig(fig8, bbox_inches="tight")
+    plt.close()
+
     print("Reproduced all empirical tables and figures in", paper_dir)
     return 0
 

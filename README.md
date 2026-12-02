@@ -17,12 +17,14 @@ Reproducible research code, real-data catalogs, verification tests, and LaTeX ma
    - Atmospheric $\mathrm{O}_2 \gtrsim 16\text{--}18\%$, dry land, continental hydrothermal ore concentration, fossil fuels, and silica glass/vacuum tubes enable industrial copper/steel, semiconductors, and fission engineering. Aquatic/low-$\mathrm{O}_2$ worlds can develop rich cultural and artistic civilizations behind a hard metallurgical wall while remaining silent to SETI.
 4. **Biological Sensitivity, Thin-Shell Detectability & Non-Catastrophic Quiet Modes (`Grimaldi 2017`, `Grimaldi & Marcy 2018`, `Spiegel & Turner 2012`, `Kipping 2020`, `Enriquez+2017`, `Price+2020`, `Hanson 1998`, `Bostrom 2002`, `Ord 2020`):**
    - Sweeping biological clock priors ($\mu_{\mathrm{bio}} = 1.5\text{--}6.0\text{ Gyr}$ plus hard-step $n=1,3,5$) spans `15.7%–79.8%` cumulative today emergence.
-   - Breakthrough Listen 95% bounds ($f_{95} < 0.23\%$ within $50\text{ pc}$, `Price+2020`) and Grimaldi shell geometry (verified within `0.82x–1.15x` of an exponential thin-disk integral) yield $\dot{N}\mathbb{E}[L_{\mathrm{eff}}] < 300.6$ at $5\text{ kly}$ ($\mathrm{EIRP} \ge 1.9\times 10^{15}\text{ W}$) and $< 3.00$ across $50\text{ kly}$ ($\ge 1.9\times 10^{17}\text{ W}$), satisfied via catastrophic $L$ compression, resource plateaus, or Shannon spread-spectrum/optical drift ($\eta_{\mathrm{leak}} \to 0$).
+   - Breakthrough Listen 95% bounds ($f_{95} < 0.23\%$ within $50\text{ pc}$, `Price+2020`), `Gaia` background-field limits ($N=288{,}315$ stars, $f_{95} < 0.066\%$ at $50\text{ pc}$ and $<0.039\%$ at $200\text{ pc}$, `Wlodarczyk-Sroka+2020`), extragalactic Type III limits (`Griffith+2015`, $N\approx 10^5$ galaxies, $f_{95,\mathrm{gal}}<0.0030\%$), and Grimaldi shell geometry (verified within `0.82x–1.15x` of an exponential thin-disk integral) yield $\dot{N}\mathbb{E}[L_{\mathrm{eff}}] < 300.6$ at $5\text{ kly}$ ($\mathrm{EIRP} \ge 1.9\times 10^{15}\text{ W}$) and $< 3.00$ across $50\text{ kly}$ ($\ge 1.9\times 10^{17}\text{ W}$), satisfied via catastrophic $L$ compression, resource plateaus, or Shannon spread-spectrum/optical drift ($\eta_{\mathrm{leak}} \to 0$).
+5. **Open-Bounds Stress Tests (`check_cosmic_spring.py` check 14, `table_open_bounds.tex`, `fig8_open_bounds.pdf`):**
+   - APOGEE $R_d \in [2.1, 3.1]\text{ kpc}$ plus thin-plane ($|Z|\le 0.5\text{ kpc}$) and tight-age ($\sigma_t \le 1.5\text{ Gyr}$) cuts keep the annular peak in `6.5–8.1 kpc` (`9/9` combinations); NASA $T_{\mathrm{eff}}$ separates FGK (`94.7%` SSTO-imp) from M dwarfs (`73.8%`), while `Hsu+2019` Type G/K exact minimax $[0,\mathrm{UL}_j]$ brackets stay tight at `10–80 d` (`41.0–56.6%` G, `41.2–50.3%` K) and widen in `80–320 d` habitable zones (`11.1–100%` G, `13.7–81.4%` K); beaming/duty relaxation $f_{\mathrm{det}}=0.01$ loosens Gaia 288k ceilings to $<0.104\%$.
 
 ## Reproduction
 
 ```bash
-# 1. Verify APOGEE+Gaia, GCS, NASA Exoplanets, Kepler DR25, Hsu+2019, Radial GHZ, Bio/SETI, IMF & Goldilocks (13/13)
+# 1. Verify APOGEE+Gaia, GCS, NASA Exoplanets, Kepler DR25, Hsu+2019, Radial GHZ, Bio/SETI, IMF, Goldilocks & Open Bounds (14/14)
 python3 -I -B tests/check_cosmic_spring.py
 
 # 2. Regenerate empirical tables and publication PDF figures
