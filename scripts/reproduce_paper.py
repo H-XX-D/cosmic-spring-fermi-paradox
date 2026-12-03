@@ -909,6 +909,119 @@ def main() -> int:
     plt.savefig(fig8, bbox_inches="tight")
     plt.close()
 
+    # 9. Non-Naive Competing-Risks Surviving Worlds Table & Figure
+    sw = ob["surviving_worlds"]
+    tbl_sw = os.path.join(paper_dir, "table_surviving_worlds.tex")
+
+    def _fmt_dur(yr: float) -> str:
+        if yr >= 1.0e6:
+            return f"{yr/1.0e6:.1f} Myr"
+        if yr >= 1.0e3:
+            return f"{yr/1.0e3:.0f} kyr"
+        return f"{yr:.0f} yr"
+
+    with open(tbl_sw, "w", encoding="utf-8") as f:
+        f.write(r"\begin{table*}[t]" + "\n")
+        f.write(r"\centering" + "\n")
+        f.write(
+            r"\caption{Non-Naive Competing-Risks Survival Matrix Across $N=1$ Existential/Resource Benchmarks: "
+            r"Erlang-$k$ ($k=4$) Orbital Escape ($T_{\mathrm{esc}}$) Racing Nuclear, AI/Biotech, and Non-Extinct "
+            r"Resource-Plateau Hazards ($\tau_{\mathrm{res}}$) Under $C_{95}$-Conditioned Throughput "
+            r"($\dot{N}_B = 6.68\times 10^{-5}\text{ yr}^{-1}$, $\dot{N}_A = 3.18\times 10^{-5}\text{ yr}^{-1}$; "
+            r"parentheses show 16th-pct rare-origin branch $\dot{N}_B = 6.48\times 10^{-6}\text{ yr}^{-1}$).}" + "\n"
+        )
+        f.write(r"\label{tab:surviving_worlds}" + "\n")
+        f.write(r"\resizebox{\textwidth}{!}{%" + "\n")
+        f.write(r"\begin{tabular}{lcccccrr}" + "\n")
+        f.write(r"\hline\hline" + "\n")
+        f.write(
+            r"Scenario ($N=1$ / Literature Priors) & "
+            r"$p_{\mathrm{nuc}},\,p_{\mathrm{AI+bio}}$ (/cty) & "
+            r"$\tau_{\mathrm{res}},\,T_{\mathrm{esc}}$ (yr) & "
+            r"Branch~A ($P_{\mathrm{esc}} / P_{\mathrm{plat}} / P_{\mathrm{ext}}$) & "
+            r"$\tau_{\mathrm{prec}}$ (yr) & "
+            r"Quiet Living ($L_{\mathrm{plat}}=1\text{ Myr}$) & "
+            r"5-Gyr Quiet / Escaped & "
+            r"$(\eta_{\mathrm{leak}} f_{\mathrm{det}} L_{\mathrm{post}})_{\max}$ \\" + "\n"
+        )
+        f.write(r"\hline" + "\n")
+        for rm, rp in zip(sw["regimes_median"], sw["regimes_rare_p16"]):
+            lbl_tex = rm["label"].replace("Delta-v", "$\\Delta v$").replace("%", "\\%")
+            f.write(
+                f"{lbl_tex} & "
+                f"{rm['p_nuc_100']*100:.1f}\\% / {rm['p_ai_bio_100']*100:.1f}\\% & "
+                f"{rm['tau_res_yr']:.0f} / {rm['t_esc_yr']:.0f} & "
+                f"{rm['p_esc_a']*100:.1f}\\% / {rm['p_plat_a']*100:.1f}\\% / {rm['p_ext_a']*100:.1f}\\% & "
+                f"{rm['tau_prec_a_yr']:.0f} & "
+                f"{rm['n_conc_quiet_plat_1myr']:.1f} ({rp['n_conc_quiet_plat_1myr']:.1f}) & "
+                f"{rm['n_plat_5gyr']/1e3:.0f}k / {rm['n_esc_5gyr']/1e3:.1f}k ({rp['n_esc_5gyr']/1e3:.1f}k) & "
+                f"{_fmt_dur(rm['max_post_escape_leakage_yr_at_c95'])} ({_fmt_dur(rp['max_post_escape_leakage_yr_at_c95'])}) \\\\\n"
+            )
+        f.write(r"\hline\hline" + "\n")
+        f.write(r"\end{tabular}}" + "\n")
+        f.write(r"\end{table*}" + "\n")
+
+    fig9 = os.path.join(paper_dir, "fig9_surviving_worlds.pdf")
+    fig, (ax_l, ax_r) = plt.subplots(1, 2, figsize=(11.8, 4.1))
+
+    # Panel A: Branch A orbital escape fraction vs T_esc under competing hazards
+    swp = sw["t_esc_sweep"]
+    for s_key, lbl, col, ls in (
+        ("benign", "Benign control (0.2%/1%/cty, res=1000y)", "tab:green", "-"),
+        ("ord_moderate", "Ord (2020) 1%/13%/cty, res=400y (k=4)", "tab:blue", "-"),
+        ("ord_tight_res", "Ord + Tight Fossil Plateau res=200y (k=4)", "tab:orange", "-"),
+        ("elevated_race", "Elevated Nuc+AI 5%/25%/cty, res=300y (k=4)", "tab:red", "-"),
+    ):
+        xs_te = [pt["t_esc_yr"] for pt in swp[s_key]]
+        ys_k4 = [pt["k4"]["p_esc_a"] * 100.0 for pt in swp[s_key]]
+        ax_l.plot(xs_te, ys_k4, color=col, ls=ls, marker="o", ms=4, lw=2.0, label=lbl)
+    # Show memoryless k=1 dashed reference for Ord moderate
+    xs_te = [pt["t_esc_yr"] for pt in swp["ord_moderate"]]
+    ys_k1 = [pt["k1"]["p_esc_a"] * 100.0 for pt in swp["ord_moderate"]]
+    ax_l.plot(xs_te, ys_k1, color="tab:blue", ls="--", lw=1.4, alpha=0.75, label="Ord moderate, memoryless k=1 control")
+    ax_l.set_yscale("log")
+    ax_l.set_ylim(0.5, 115.0)
+    ax_l.set_xlabel("Sequential Orbital Bootstrap Horizon $T_{\\mathrm{esc}}$ (yr)")
+    ax_l.set_ylabel("Branch A Off-World Escape $P_{\\mathrm{esc}}$ (%)")
+    ax_l.set_title("Competing-Risks Race: Orbital Escape vs. Hazards + Plateau")
+    ax_l.grid(True, which="both", alpha=0.25)
+    ax_l.legend(loc="lower left", fontsize=7.0)
+
+    # Panel B: 100% Outcome Partition (Branch A) across the 6 regimes
+    regs = sw["regimes_median"]
+    short_names = [
+        "Benign\n(150y)",
+        "Ord 2020\n(250y)",
+        "Ord + Tight\nFossil (400y)",
+        "Nuc+AI Race\n(400y)",
+        "Quiet\nEquil. (600y)",
+        "High-dv\nSlow (800y)",
+    ]
+    y_pos = np.arange(len(regs))
+    p_esc_v = np.array([r["p_esc_a"] * 100.0 for r in regs])
+    p_plat_v = np.array([r["p_plat_a"] * 100.0 for r in regs])
+    p_ext_v = np.array([r["p_ext_a"] * 100.0 for r in regs])
+    ax_r.barh(y_pos, p_esc_v, color="tab:blue", alpha=0.85, label="Off-World Escaped $P_{\\mathrm{esc}}$")
+    ax_r.barh(y_pos, p_plat_v, left=p_esc_v, color="tab:green", alpha=0.82, label="Alive Quiet Plateau $P_{\\mathrm{plat}}$")
+    ax_r.barh(y_pos, p_ext_v, left=p_esc_v + p_plat_v, color="tab:red", alpha=0.80, label="Existential Collapse $P_{\\mathrm{ext}}$")
+    for idx, r in enumerate(regs):
+        ax_r.text(
+            101.8, idx, f"Q={r['n_conc_quiet_plat_1myr']:.0f} | {_fmt_dur(r['max_post_escape_leakage_yr_at_c95'])}",
+            va="center", fontsize=6.9,
+        )
+    ax_r.set_yticks(y_pos)
+    ax_r.set_yticklabels(short_names, fontsize=7.5)
+    ax_r.set_ylim(len(regs) - 0.35, -1.35)
+    ax_r.set_xlim(0.0, 146.0)
+    ax_r.set_xlabel("Branch A Share (%)   [$Q_{1\\mathrm{Myr}}$ | Max Loud $L_{\\mathrm{post}}$]")
+    ax_r.set_title("Branch A Partition & C95-Admissible Quiet Horizon")
+    ax_r.grid(True, axis="x", alpha=0.25)
+    ax_r.legend(loc="upper center", ncol=3, fontsize=6.6, frameon=True)
+
+    fig.tight_layout()
+    plt.savefig(fig9, bbox_inches="tight")
+    plt.close()
+
     print("Reproduced all empirical tables and figures in", paper_dir)
     return 0
 

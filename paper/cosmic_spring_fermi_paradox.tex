@@ -204,6 +204,29 @@ Conversely, real radio SETI non-detections establish concrete boundary condition
 \label{fig:kepler_bio}
 \end{figure*}
 
+\subsection{Competing-Risks Survival Matrix: Nuclear, AI, and Resource-Plateau Scenarios}
+\label{sec:surviving_worlds}
+
+Rather than projecting $N=1$ human risks onto exoplanets naively as deterministic probabilities, we model post-industrial survival as a continuous-time \textit{competing-risks race} separating measured Galactic birth throughput ($\dot{N}_B = 6.68\times 10^{-5}\text{ yr}^{-1}$ and Branch~A $\dot{N}_A = 3.18\times 10^{-5}\text{ yr}^{-1}$ at our $C_{95}$-conditioned medians, plus the 16th-percentile rare-origin branch $\dot{N}_B = 6.48\times 10^{-6}\text{ yr}^{-1}$) from $N=1$ existential and energy priors. Century risk benchmarks ($p_{\mathrm{nuc},100}=1\%$ nuclear war and $p_{\mathrm{AI+bio},100}=13\%$ combined unaligned-AI [$1/10$] and engineered-pandemic [$1/30$] estimates \cite{Ord2020}, swept alongside benign and elevated race scenarios) convert cleanly into continuous hazard rates $\lambda = -\frac{1}{100}\ln(1-p_{100})$. These compete against a non-extinct resource-plateau arrest rate $\lambda_{\mathrm{res}} = \tau_{\mathrm{res}}^{-1}$ (motivated across $\tau_{\mathrm{res}} \in [150, 400]\text{ yr}$ by global oil/gas/coal reserves-to-production snapshots of $\sim 45\text{--}130+\text{ yr}$ plus transition lags, noting R/P is a static reserve snapshot rather than an exhaustion proof) and a $k=4$ Erlang sequential orbital-bootstrap process of mean duration $T_{\mathrm{esc}}$ (metallurgy $\to$ heavy lift $\to$ orbital automation $\to$ off-world self-sufficiency). With total arrest hazard $\lambda_{\mathrm{stop}} = \lambda_{\mathrm{nuc}} + \lambda_{\mathrm{AI+bio}} + \lambda_{\mathrm{res}}$ and stage rate $r = k/T_{\mathrm{esc}}$, the exact Branch~A branching fractions and Precipice lifetime are:
+\begin{align}
+P_{\mathrm{esc},A} &= \left(\frac{r}{\lambda_{\mathrm{stop}} + r}\right)^k, \quad
+P_{\mathrm{plat},A} = \frac{\lambda_{\mathrm{res}}}{\lambda_{\mathrm{stop}}}(1 - P_{\mathrm{esc},A}), \nonumber \\
+P_{\mathrm{ext},A} &= \frac{\lambda_{\mathrm{ext}}}{\lambda_{\mathrm{stop}}}(1 - P_{\mathrm{esc},A}), \quad
+\tau_{\mathrm{prec},A} = \frac{1 - P_{\mathrm{esc},A}}{\lambda_{\mathrm{stop}}},
+\end{align}
+whereas SSTO-impossible Branch~B worlds ($\dot{N}_B - \dot{N}_A$, $P_{\mathrm{esc}}=0$) race strictly between extinction and remaining alive in a radio-silent plateau ($\lambda_{\mathrm{res}}/\lambda_{\mathrm{stop}}$).
+
+Table~\ref{tab:surviving_worlds} and Figure~\ref{fig:surviving_worlds} expose two critical non-naive findings. First, \textbf{Ord-scale single-century risk alone cannot explain Cosmic Silence if orbital self-sufficiency is fast:} even with $p_{\mathrm{nuc},100}=1\%$, $p_{\mathrm{AI+bio},100}=13\%$, and $\tau_{\mathrm{res}}=400\text{ yr}$, a $T_{\mathrm{esc}}=250\text{ yr}$ climb still lets $P_{\mathrm{esc},A} = 41.0\%$ escape ($65.2\text{k}$ cumulative 5-Gyr escaped lineages), requiring $(\eta_{\mathrm{leak}} f_{\mathrm{det}} L_{\mathrm{post}})_{\max} \le 230\text{ kyr}$ ($2.4\text{ Myr}$ on the 16th-pct rare-origin branch) to obey $C_{95}=3.00$. Second, \textbf{competing risks shift surviving worlds into quiet plateaus rather than pure extinction:} tight fossil/ore ceilings ($\tau_{\mathrm{res}}=150\text{--}250\text{ yr}$) paired with slow high-$\Delta v$ climbs ($T_{\mathrm{esc}}=600\text{--}800\text{ yr}$) drop Branch~A escape to $5.2\%\text{--}5.6\%$ (relaxing $C_{95}$ limits to $1.7\text{--}19.3\text{ Myr}$), while preserving $168\text{k}\text{--}309\text{k}$ cumulative 5-Gyr living quiet worlds ($33.7\text{--}61.8$ concurrent per $L_{\mathrm{plat}}=1\text{ Myr}$ persistence, or $3.3\text{--}6.0$ at 16th-pct throughput). Even in the elevated $5\%/25\%$ nuclear/AI race, plateau capture ($43.2\%$) saves nearly half of Branch~A biospheres from extinction while leaving the radio sky empty.
+
+\input{table_surviving_worlds}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{fig9_surviving_worlds.pdf}
+\caption{Left: Branch~A sequential ($k=4$) orbital escape probability $P_{\mathrm{esc}}$ vs.\ orbital bootstrap horizon $T_{\mathrm{esc}}$ across $N=1$ hazard and resource-plateau regimes (with memoryless $k=1$ control dashed). Right: normalized Branch~A partition between off-world escape, living radio-silent plateaus ($Q_{1\mathrm{Myr}}$ concurrent Milky Way worlds at fiducial $L_{\mathrm{plat}}=1\text{ Myr}$), and existential collapse, annotated with maximum post-escape detectable lifetimes under $C_{95}=3.00$.}
+\label{fig:surviving_worlds}
+\end{figure*}
+
 \section{Remaining Limitations, Open-Bounds Exploration, and Conclusion}
 \label{sec:conclusion}
 

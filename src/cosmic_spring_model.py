@@ -903,6 +903,137 @@ def physical_extension_bounds(joint: dict | None = None) -> dict:
     }
 
 
+def _eval_competing_risk_regime(
+    key: str,
+    label: str,
+    p_nuc_100: float,
+    p_ai_bio_100: float,
+    tau_res_yr: float,
+    t_esc_yr: float,
+    n_dot_b: float,
+    n_dot_a: float,
+    k_stages: int = 4,
+    t_spring_yr: float = 5.0e9,
+    l_plat_yr: float = 1.0e6,
+    c95: float = 3.00,
+) -> dict:
+    """Solve Erlang-k sequential escape racing against Poisson extinction & resource plateau."""
+    lam_nuc = -math.log(max(1.0 - p_nuc_100, 1.0e-12)) / 100.0
+    lam_ai = -math.log(max(1.0 - p_ai_bio_100, 1.0e-12)) / 100.0
+    lam_ext = lam_nuc + lam_ai
+    lam_res = 1.0 / tau_res_yr
+    lam_stop = lam_ext + lam_res
+    stage_rate = float(k_stages) / t_esc_yr
+
+    p_esc_a = (stage_rate / (lam_stop + stage_rate)) ** k_stages
+    p_stop_a = 1.0 - p_esc_a
+    p_ext_a = (lam_ext / lam_stop) * p_stop_a
+    p_plat_a = (lam_res / lam_stop) * p_stop_a
+    tau_prec_a_yr = p_stop_a / lam_stop  # exact E[min(T_esc, T_stop)] identity
+
+    # Surface-locked Branch B worlds (SSTO-impossible): zero escape branch, race extinction vs plateau
+    n_dot_surf = max(0.0, n_dot_b - n_dot_a)
+    p_plat_surf = lam_res / lam_stop
+    p_ext_surf = lam_ext / lam_stop
+
+    rate_esc = n_dot_a * p_esc_a
+    rate_plat_total = n_dot_a * p_plat_a + n_dot_surf * p_plat_surf
+    n_esc_5gyr = rate_esc * t_spring_yr
+    n_plat_5gyr = rate_plat_total * t_spring_yr
+    n_conc_quiet_plat = rate_plat_total * l_plat_yr
+    max_quiet_post_yr = (c95 / rate_esc) if rate_esc > 0.0 else math.inf
+
+    return {
+        "key": key,
+        "label": label,
+        "p_nuc_100": p_nuc_100,
+        "p_ai_bio_100": p_ai_bio_100,
+        "lam_ext_per_yr": lam_ext,
+        "lam_res_per_yr": lam_res,
+        "tau_res_yr": tau_res_yr,
+        "t_esc_yr": t_esc_yr,
+        "k_stages": k_stages,
+        "p_esc_a": p_esc_a,
+        "p_plat_a": p_plat_a,
+        "p_ext_a": p_ext_a,
+        "tau_prec_a_yr": tau_prec_a_yr,
+        "p_plat_surf": p_plat_surf,
+        "p_ext_surf": p_ext_surf,
+        "rate_esc_per_yr": rate_esc,
+        "rate_plat_total_per_yr": rate_plat_total,
+        "n_esc_5gyr": n_esc_5gyr,
+        "n_plat_5gyr": n_plat_5gyr,
+        "n_conc_quiet_plat_1myr": n_conc_quiet_plat,
+        "max_post_escape_leakage_yr_at_c95": max_quiet_post_yr,
+    }
+
+
+def competing_risks_surviving_worlds(joint: dict | None = None) -> dict:
+    """Non-naive competing-risks survival matrix grounded on N=1 priors & conditioned rates.
+
+    Explicitly separates measured Galactic/exoplanetary throughput (from our C_95-conditioned
+    posterior) from subjective N=1 Earth/Ord(2020)/fossil R/P hazard benchmarks. Solves an
+    Erlang-k (k=4 sequential infrastructure milestones) orbital-escape race competing against
+    nuclear/AI existential hazards and non-extinct resource-plateau arrest, partitioning
+    Branch A launchable worlds from SSTO-blocked Branch B surface-locked worlds.
+    """
+    jp = joint if joint is not None else hypothesis_joint_posterior()
+    n_dot_b_med = jp["conditioned_null_c95"]["n_dot_b_p16_50_84"][1]
+    n_dot_a_med = jp["conditioned_null_c95"]["n_dot_a_p16_50_84"][1]
+    n_dot_b_p16 = jp["conditioned_null_c95"]["n_dot_b_p16_50_84"][0]
+    n_dot_a_p16 = jp["conditioned_null_c95"]["n_dot_a_p16_50_84"][0]
+
+    # (key, label, p_nuc_100, p_ai_bio_100 [1-(1-p_AI)(1-p_bio)], tau_res_yr, t_esc_yr)
+    specs = [
+        ("benign_fast", "Benign Hazards, Fast Escape (control)", 0.002, 0.010, 1000.0, 150.0),
+        ("ord_baseline", "Ord (2020) Precipice, 250 yr Climb", 0.010, 0.130, 400.0, 250.0),
+        ("ord_tight_fossil", "Ord Hazards + Tight Fossil/Ore Plateau", 0.010, 0.130, 200.0, 400.0),
+        ("escalating_race", "Elevated Nuclear + AI Race (5%/25%/cty)", 0.050, 0.250, 300.0, 400.0),
+        ("quiet_plateau", "Decarbonized/Resource Equilibrium", 0.005, 0.030, 150.0, 600.0),
+        ("heavy_gravity_climb", "Ord Hazards + High-Delta-v Slow Climb", 0.010, 0.130, 250.0, 800.0),
+    ]
+
+    regimes_med = [
+        _eval_competing_risk_regime(k, lbl, pn, pa, tr, te, n_dot_b_med, n_dot_a_med)
+        for k, lbl, pn, pa, tr, te in specs
+    ]
+    regimes_p16 = [
+        _eval_competing_risk_regime(k, lbl, pn, pa, tr, te, n_dot_b_p16, n_dot_a_p16)
+        for k, lbl, pn, pa, tr, te in specs
+    ]
+
+    # Sensitivity grid over T_esc (100..1000 yr) across k=1 (memoryless) vs k=4 (multi-milestone)
+    t_esc_sweep_yr = [100.0, 150.0, 250.0, 400.0, 600.0, 800.0, 1000.0]
+    sweep = {}
+    for s_key, pn, pa, tr in (
+        ("benign", 0.002, 0.010, 1000.0),
+        ("ord_moderate", 0.010, 0.130, 400.0),
+        ("ord_tight_res", 0.010, 0.130, 200.0),
+        ("elevated_race", 0.050, 0.250, 300.0),
+    ):
+        sweep[s_key] = [
+            {
+                "t_esc_yr": te,
+                "k4": _eval_competing_risk_regime(s_key, s_key, pn, pa, tr, te, n_dot_b_med, n_dot_a_med, k_stages=4),
+                "k1": _eval_competing_risk_regime(s_key, s_key, pn, pa, tr, te, n_dot_b_med, n_dot_a_med, k_stages=1),
+            }
+            for te in t_esc_sweep_yr
+        ]
+
+    return {
+        "n_dot_b_med": n_dot_b_med,
+        "n_dot_a_med": n_dot_a_med,
+        "n_dot_b_p16": n_dot_b_p16,
+        "n_dot_a_p16": n_dot_a_p16,
+        "t_spring_yr": 5.0e9,
+        "l_plat_fiducial_yr": 1.0e6,
+        "c95": 3.00,
+        "regimes_median": regimes_med,
+        "regimes_rare_p16": regimes_p16,
+        "t_esc_sweep": sweep,
+    }
+
+
 def explore_open_bounds(t_grid: np.ndarray) -> dict:
     """Quantify the three explicit open bounds and structural sensitivity checks."""
     radial_matrix = []
@@ -1021,4 +1152,5 @@ def explore_open_bounds(t_grid: np.ndarray) -> dict:
         "bound_imf_horizon": imf_horizon_sensitivity(),
         "joint_posterior": jp,
         "extension_bounds": physical_extension_bounds(joint=jp),
+        "surviving_worlds": competing_risks_surviving_worlds(joint=jp),
     }
