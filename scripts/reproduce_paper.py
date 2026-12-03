@@ -924,8 +924,9 @@ def main() -> int:
         f.write(r"\begin{table*}[t]" + "\n")
         f.write(r"\centering" + "\n")
         f.write(
-            r"\caption{Non-Naive Competing-Risks Survival Matrix Across $N=1$ Existential/Resource Benchmarks: "
-            r"Erlang-$k$ ($k=4$) Orbital Escape ($T_{\mathrm{esc}}$) Racing Nuclear, AI/Biotech, and Non-Extinct "
+            r"\caption{Non-Naive Competing-Risks Survival Matrix Across $N=1$ Existential, Geological, and Resource Benchmarks: "
+            r"Erlang-$k$ ($k=4$) Orbital Escape ($T_{\mathrm{esc}}$) Racing Nuclear, AI/Biotech, Asteroid/Volcanic "
+            r"($p_{\mathrm{nat},100}$ from VEI-8 \cite{Rougier2018} + 1-km NEA \cite{Chapman1994}), and Non-Extinct "
             r"Resource-Plateau Hazards ($\tau_{\mathrm{res}}$) Under $C_{95}$-Conditioned Throughput "
             r"($\dot{N}_B = 6.68\times 10^{-5}\text{ yr}^{-1}$, $\dot{N}_A = 3.18\times 10^{-5}\text{ yr}^{-1}$; "
             r"parentheses show 16th-pct rare-origin branch $\dot{N}_B = 6.48\times 10^{-6}\text{ yr}^{-1}$).}" + "\n"
@@ -936,9 +937,9 @@ def main() -> int:
         f.write(r"\hline\hline" + "\n")
         f.write(
             r"Scenario ($N=1$ / Literature Priors) & "
-            r"$p_{\mathrm{nuc}},\,p_{\mathrm{AI+bio}}$ (/cty) & "
+            r"$p_{\mathrm{nuc}} / p_{\mathrm{AI+bio}} / p_{\mathrm{nat}}$ (/cty) & "
             r"$\tau_{\mathrm{res}},\,T_{\mathrm{esc}}$ (yr) & "
-            r"Branch~A ($P_{\mathrm{esc}} / P_{\mathrm{plat}} / P_{\mathrm{ext}}$) & "
+            r"Branch~A ($P_{\mathrm{esc}} / P_{\mathrm{plat}} / P_{\mathrm{ext+nat}}$) & "
             r"$\tau_{\mathrm{prec}}$ (yr) & "
             r"Quiet Living ($L_{\mathrm{plat}}=1\text{ Myr}$) & "
             r"5-Gyr Quiet / Escaped & "
@@ -949,7 +950,7 @@ def main() -> int:
             lbl_tex = rm["label"].replace("Delta-v", "$\\Delta v$").replace("%", "\\%")
             f.write(
                 f"{lbl_tex} & "
-                f"{rm['p_nuc_100']*100:.1f}\\% / {rm['p_ai_bio_100']*100:.1f}\\% & "
+                f"{rm['p_nuc_100']*100:.1f}\\% / {rm['p_ai_bio_100']*100:.1f}\\% / {rm['p_nat_100']*100:.1f}\\% & "
                 f"{rm['tau_res_yr']:.0f} / {rm['t_esc_yr']:.0f} & "
                 f"{rm['p_esc_a']*100:.1f}\\% / {rm['p_plat_a']*100:.1f}\\% / {rm['p_ext_a']*100:.1f}\\% & "
                 f"{rm['tau_prec_a_yr']:.0f} & "
@@ -962,15 +963,16 @@ def main() -> int:
         f.write(r"\end{table*}" + "\n")
 
     fig9 = os.path.join(paper_dir, "fig9_surviving_worlds.pdf")
-    fig, (ax_l, ax_r) = plt.subplots(1, 2, figsize=(11.8, 4.1))
+    fig, (ax_l, ax_r) = plt.subplots(1, 2, figsize=(11.8, 4.3))
 
     # Panel A: Branch A orbital escape fraction vs T_esc under competing hazards
     swp = sw["t_esc_sweep"]
     for s_key, lbl, col, ls in (
-        ("benign", "Benign control (0.2%/1%/cty, res=1000y)", "tab:green", "-"),
-        ("ord_moderate", "Ord (2020) 1%/13%/cty, res=400y (k=4)", "tab:blue", "-"),
-        ("ord_tight_res", "Ord + Tight Fossil Plateau res=200y (k=4)", "tab:orange", "-"),
-        ("elevated_race", "Elevated Nuc+AI 5%/25%/cty, res=300y (k=4)", "tab:red", "-"),
+        ("benign", "Benign (0.2%/1%/0.6% nat, res=1000y)", "tab:green", "-"),
+        ("ord_moderate", "Ord + Earth VEI-8/NEA (1%/13%/0.6%, res=400y)", "tab:blue", "-"),
+        ("ord_tight_res", "Ord + Tight Fossil + Earth Nat (res=200y)", "tab:orange", "-"),
+        ("elevated_race", "Elevated Nuc+AI + Earth Nat (5%/25%/0.6%)", "tab:red", "-"),
+        ("active_nat_10x", "Active Debris/Super-Volc 10x Nat (5.9%/cty, res=250y)", "tab:purple", "-."),
     ):
         xs_te = [pt["t_esc_yr"] for pt in swp[s_key]]
         ys_k4 = [pt["k4"]["p_esc_a"] * 100.0 for pt in swp[s_key]]
@@ -978,24 +980,25 @@ def main() -> int:
     # Show memoryless k=1 dashed reference for Ord moderate
     xs_te = [pt["t_esc_yr"] for pt in swp["ord_moderate"]]
     ys_k1 = [pt["k1"]["p_esc_a"] * 100.0 for pt in swp["ord_moderate"]]
-    ax_l.plot(xs_te, ys_k1, color="tab:blue", ls="--", lw=1.4, alpha=0.75, label="Ord moderate, memoryless k=1 control")
+    ax_l.plot(xs_te, ys_k1, color="tab:blue", ls="--", lw=1.4, alpha=0.75, label="Ord + Earth Nat, memoryless k=1 control")
     ax_l.set_yscale("log")
     ax_l.set_ylim(0.5, 115.0)
     ax_l.set_xlabel("Sequential Orbital Bootstrap Horizon $T_{\\mathrm{esc}}$ (yr)")
     ax_l.set_ylabel("Branch A Off-World Escape $P_{\\mathrm{esc}}$ (%)")
-    ax_l.set_title("Competing-Risks Race: Orbital Escape vs. Hazards + Plateau")
+    ax_l.set_title("Competing-Risks Race: Escape vs. Hazards, Impacts & Plateau")
     ax_l.grid(True, which="both", alpha=0.25)
-    ax_l.legend(loc="lower left", fontsize=7.0)
+    ax_l.legend(loc="lower left", fontsize=6.4)
 
-    # Panel B: 100% Outcome Partition (Branch A) across the 6 regimes
+    # Panel B: 100% Outcome Partition (Branch A) across the 7 regimes
     regs = sw["regimes_median"]
     short_names = [
         "Benign\n(150y)",
-        "Ord 2020\n(250y)",
-        "Ord + Tight\nFossil (400y)",
-        "Nuc+AI Race\n(400y)",
+        "Ord+Nat\n(250y)",
+        "Ord+Tight\nFossil (400y)",
+        "Nuc+AI+Nat\n(400y)",
         "Quiet\nEquil. (600y)",
         "High-dv\nSlow (800y)",
+        "10x Ast/\nVolc (500y)",
     ]
     y_pos = np.arange(len(regs))
     p_esc_v = np.array([r["p_esc_a"] * 100.0 for r in regs])
@@ -1003,20 +1006,20 @@ def main() -> int:
     p_ext_v = np.array([r["p_ext_a"] * 100.0 for r in regs])
     ax_r.barh(y_pos, p_esc_v, color="tab:blue", alpha=0.85, label="Off-World Escaped $P_{\\mathrm{esc}}$")
     ax_r.barh(y_pos, p_plat_v, left=p_esc_v, color="tab:green", alpha=0.82, label="Alive Quiet Plateau $P_{\\mathrm{plat}}$")
-    ax_r.barh(y_pos, p_ext_v, left=p_esc_v + p_plat_v, color="tab:red", alpha=0.80, label="Existential Collapse $P_{\\mathrm{ext}}$")
+    ax_r.barh(y_pos, p_ext_v, left=p_esc_v + p_plat_v, color="tab:red", alpha=0.80, label="Extinction / Nat. Reset $P_{\\mathrm{ext+nat}}$")
     for idx, r in enumerate(regs):
         ax_r.text(
             101.8, idx, f"Q={r['n_conc_quiet_plat_1myr']:.0f} | {_fmt_dur(r['max_post_escape_leakage_yr_at_c95'])}",
             va="center", fontsize=6.9,
         )
     ax_r.set_yticks(y_pos)
-    ax_r.set_yticklabels(short_names, fontsize=7.5)
-    ax_r.set_ylim(len(regs) - 0.35, -1.35)
+    ax_r.set_yticklabels(short_names, fontsize=7.2)
+    ax_r.set_ylim(len(regs) - 0.35, -1.45)
     ax_r.set_xlim(0.0, 146.0)
     ax_r.set_xlabel("Branch A Share (%)   [$Q_{1\\mathrm{Myr}}$ | Max Loud $L_{\\mathrm{post}}$]")
     ax_r.set_title("Branch A Partition & C95-Admissible Quiet Horizon")
     ax_r.grid(True, axis="x", alpha=0.25)
-    ax_r.legend(loc="upper center", ncol=3, fontsize=6.6, frameon=True)
+    ax_r.legend(loc="upper center", ncol=3, fontsize=6.2, frameon=True)
 
     fig.tight_layout()
     plt.savefig(fig9, bbox_inches="tight")
