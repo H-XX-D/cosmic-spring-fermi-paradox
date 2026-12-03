@@ -300,7 +300,7 @@ def run_checks() -> bool:
     total += 1
     sw = ob["surviving_worlds"]
     regs = sw["regimes_median"]
-    assert len(regs) == 7
+    assert len(regs) == 8
     for rm in regs:
         assert math.isclose(rm["p_esc_a"] + rm["p_plat_a"] + rm["p_ext_a"], 1.0, rel_tol=1e-9)
         assert math.isclose(rm["p_plat_surf"] + rm["p_ext_surf"], 1.0, rel_tol=1e-9)
@@ -310,6 +310,7 @@ def run_checks() -> bool:
     by_key = {r["key"]: r for r in regs}
     assert by_key["benign_fast"]["p_esc_a"] > by_key["ord_baseline"]["p_esc_a"] > by_key["ord_tight_fossil"]["p_esc_a"] > by_key["heavy_gravity_climb"]["p_esc_a"]
     assert by_key["active_debris_volcanic"]["p_nat_100"] > 0.05 and by_key["active_debris_volcanic"]["p_esc_a"] < 0.12
+    assert by_key["kessler_flare_congested"]["p_esc_a"] < 0.05 and by_key["kessler_flare_congested"]["p_plat_a"] > 0.70
     assert by_key["quiet_plateau"]["p_plat_a"] > 0.70 and by_key["escalating_race"]["p_ext_a"] > 0.40
     nh = sw["natural_geological_reset_horizons"]
     assert nh["prob_hit_250yr_rougier"] < 0.02 and nh["expected_hits_1myr_mason"] > 10.0
@@ -319,9 +320,28 @@ def run_checks() -> bool:
         assert pt["k4"]["p_esc_a"] < pt["k1"]["p_esc_a"]
     print(
         f"  [ok] [SURVIVING WORLDS & NAT RESETS] Ord250 P_esc={by_key['ord_baseline']['p_esc_a']*100:.1f}%; "
-        f"HeavyGrav800 P_esc={by_key['heavy_gravity_climb']['p_esc_a']*100:.2f}% (MaxLoud={by_key['heavy_gravity_climb']['max_post_escape_leakage_yr_at_c95']/1e6:.2f}Myr); "
-        f"10xAstVolc P_esc={by_key['active_debris_volcanic']['p_esc_a']*100:.2f}%; "
+        f"HeavyGrav800 P_esc={by_key['heavy_gravity_climb']['p_esc_a']*100:.2f}%; "
+        f"Kessler+Flare P_esc={by_key['kessler_flare_congested']['p_esc_a']*100:.2f}% (Quiet={by_key['kessler_flare_congested']['p_plat_a']*100:.1f}%); "
         f"VEI-8/1km hits/Myr={nh['expected_hits_1myr_mason']:.1f}--{nh['expected_hits_1myr_rougier']:.1f}: PASS"
+    )
+    passes += 1
+
+    # 16. Additional Empirical Upstream & Space-Weather Filters Verification
+    total += 1
+    af = ob["additional_filters"]
+    bt = af["binary_truncation"]
+    mm = af["mantle_mineralogy_brewer2017"]
+    sf = af["kepler_superflares_okamoto2021"]
+    assert 0.45 < bt["frac_binaries_inside_47au"] < 0.55
+    assert 0.84 < bt["system_weighted_survival_frac"] < 0.88
+    assert mm["c_over_o_gt_1_upper_frac"] <= 0.002 and math.isclose(mm["mgsi_earthlike_1_to_2_frac"] + mm["mgsi_quartz_rich_lt_1_frac"], 1.0)
+    assert 0.07 < sf["prob_x700_250yr"] < 0.09 and 0.11 < sf["prob_x1000_800yr"] < 0.14
+    assert sf["expected_x700_hits_1myr"] > 300.0 and af["moon_obliquity_stability"]["status"] == "secondary_debated_climate_factor"
+    print(
+        f"  [ok] [BINARY, Mg/Si & SUPERFLARES] Raghavan/Kraus <47AU={bt['frac_binaries_inside_47au']*100:.1f}% "
+        f"(sys surv={bt['system_weighted_survival_frac']*100:.1f}%); "
+        f"Brewer17 Mg/Si<1={mm['mgsi_quartz_rich_lt_1_frac']*100:.0f}% (C/O>1<={mm['c_over_o_gt_1_upper_frac']*100:.2f}%); "
+        f"Okamoto21 X700/800y={sf['prob_x700_800yr']*100:.1f}% ({sf['expected_x700_hits_1myr']:.0f}/Myr): PASS"
     )
     passes += 1
 

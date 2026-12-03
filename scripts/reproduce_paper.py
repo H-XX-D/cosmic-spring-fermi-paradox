@@ -924,10 +924,10 @@ def main() -> int:
         f.write(r"\begin{table*}[t]" + "\n")
         f.write(r"\centering" + "\n")
         f.write(
-            r"\caption{Non-Naive Competing-Risks Survival Matrix Across $N=1$ Existential, Geological, and Resource Benchmarks: "
+            r"\caption{Non-Naive Competing-Risks Survival Matrix Across $N=1$ Existential, Geological, Space-Weather, and Resource Benchmarks: "
             r"Erlang-$k$ ($k=4$) Orbital Escape ($T_{\mathrm{esc}}$) Racing Nuclear, AI/Biotech, Asteroid/Volcanic "
-            r"($p_{\mathrm{nat},100}$ from VEI-8 \cite{Rougier2018} + 1-km NEA \cite{Chapman1994}), and Non-Extinct "
-            r"Resource-Plateau Hazards ($\tau_{\mathrm{res}}$) Under $C_{95}$-Conditioned Throughput "
+            r"($p_{\mathrm{nat},100}$ from VEI-8 \cite{Rougier2018} + 1-km NEA \cite{Chapman1994}), Solar-Type Superflare/Kessler LEO Lockout "
+            r"(\cite{Okamoto2021,Kessler1978}), and Non-Extinct Resource-Plateau Hazards ($\tau_{\mathrm{res}}$) Under $C_{95}$-Conditioned Throughput "
             r"($\dot{N}_B = 6.68\times 10^{-5}\text{ yr}^{-1}$, $\dot{N}_A = 3.18\times 10^{-5}\text{ yr}^{-1}$; "
             r"parentheses show 16th-pct rare-origin branch $\dot{N}_B = 6.48\times 10^{-6}\text{ yr}^{-1}$).}" + "\n"
         )
@@ -973,6 +973,7 @@ def main() -> int:
         ("ord_tight_res", "Ord + Tight Fossil + Earth Nat (res=200y)", "tab:orange", "-"),
         ("elevated_race", "Elevated Nuc+AI + Earth Nat (5%/25%/0.6%)", "tab:red", "-"),
         ("active_nat_10x", "Active Debris/Super-Volc 10x Nat (5.9%/cty, res=250y)", "tab:purple", "-."),
+        ("kessler_flare", "Ord + Kepler Superflare + Kessler LEO Lock", "saddlebrown", ":"),
     ):
         xs_te = [pt["t_esc_yr"] for pt in swp[s_key]]
         ys_k4 = [pt["k4"]["p_esc_a"] * 100.0 for pt in swp[s_key]]
@@ -987,9 +988,9 @@ def main() -> int:
     ax_l.set_ylabel("Branch A Off-World Escape $P_{\\mathrm{esc}}$ (%)")
     ax_l.set_title("Competing-Risks Race: Escape vs. Hazards, Impacts & Plateau")
     ax_l.grid(True, which="both", alpha=0.25)
-    ax_l.legend(loc="lower left", fontsize=6.4)
+    ax_l.legend(loc="lower left", fontsize=6.1)
 
-    # Panel B: 100% Outcome Partition (Branch A) across the 7 regimes
+    # Panel B: 100% Outcome Partition (Branch A) across the 8 regimes
     regs = sw["regimes_median"]
     short_names = [
         "Benign\n(150y)",
@@ -999,6 +1000,7 @@ def main() -> int:
         "Quiet\nEquil. (600y)",
         "High-dv\nSlow (800y)",
         "10x Ast/\nVolc (500y)",
+        "Flare+\nKessler (500y)",
     ]
     y_pos = np.arange(len(regs))
     p_esc_v = np.array([r["p_esc_a"] * 100.0 for r in regs])

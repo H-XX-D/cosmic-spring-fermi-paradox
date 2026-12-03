@@ -913,28 +913,32 @@ def _eval_competing_risk_regime(
     n_dot_b: float,
     n_dot_a: float,
     lam_nat_yr: float = 0.0,
+    lam_flare_yr: float = 0.0,
+    lam_kess_yr: float = 0.0,
     k_stages: int = 4,
     t_spring_yr: float = 5.0e9,
     l_plat_yr: float = 1.0e6,
     c95: float = 3.00,
 ) -> dict:
-    """Solve Erlang-k sequential escape racing against nuclear/AI, natural reset, & resource plateau."""
+    """Solve Erlang-k sequential escape racing nuclear/AI, natural reset, flares, Kessler & plateau."""
     lam_nuc = -math.log(max(1.0 - p_nuc_100, 1.0e-12)) / 100.0
     lam_ai = -math.log(max(1.0 - p_ai_bio_100, 1.0e-12)) / 100.0
     lam_ext = lam_nuc + lam_ai + lam_nat_yr
     lam_res = 1.0 / tau_res_yr
-    lam_stop = lam_ext + lam_res
+    # Superflares and Kessler LEO lock arrest off-world escape while keeping surface biospheres alive
+    lam_plat_eff = lam_res + lam_flare_yr + lam_kess_yr
+    lam_stop = lam_ext + lam_plat_eff
     stage_rate = float(k_stages) / t_esc_yr
 
     p_esc_a = (stage_rate / (lam_stop + stage_rate)) ** k_stages
     p_stop_a = 1.0 - p_esc_a
     p_ext_a = (lam_ext / lam_stop) * p_stop_a
-    p_plat_a = (lam_res / lam_stop) * p_stop_a
+    p_plat_a = (lam_plat_eff / lam_stop) * p_stop_a
     tau_prec_a_yr = p_stop_a / lam_stop  # exact E[min(T_esc, T_stop)] identity
 
     # Surface-locked Branch B worlds (SSTO-impossible): zero escape branch, race extinction+nat vs plateau
     n_dot_surf = max(0.0, n_dot_b - n_dot_a)
-    p_plat_surf = lam_res / lam_stop
+    p_plat_surf = lam_plat_eff / lam_stop
     p_ext_surf = lam_ext / lam_stop
 
     rate_esc = n_dot_a * p_esc_a
@@ -951,8 +955,10 @@ def _eval_competing_risk_regime(
         "p_ai_bio_100": p_ai_bio_100,
         "p_nat_100": 1.0 - math.exp(-lam_nat_yr * 100.0),
         "lam_nat_yr": lam_nat_yr,
+        "lam_flare_yr": lam_flare_yr,
+        "lam_kess_yr": lam_kess_yr,
         "lam_ext_per_yr": lam_ext,
-        "lam_res_per_yr": lam_res,
+        "lam_res_per_yr": lam_plat_eff,
         "tau_res_yr": tau_res_yr,
         "t_esc_yr": t_esc_yr,
         "k_stages": k_stages,
@@ -975,10 +981,11 @@ def competing_risks_surviving_worlds(joint: dict | None = None) -> dict:
     """Non-naive competing-risks survival matrix grounded on N=1 priors & conditioned rates.
 
     Explicitly separates measured Galactic/exoplanetary throughput (from our C_95-conditioned
-    posterior) from subjective N=1 Earth/Ord(2020)/fossil R/P and geophysical reset benchmarks:
+    posterior) from subjective N=1 Earth/Ord(2020)/fossil R/P and geophysical/LEO reset benchmarks:
       - VEI-8 supereruptions: 1/100 kyr (Mason+2004) to 1/17 kyr bias-corrected (Rougier+2018)
       - 1-km NEA climate-disruption impact: 1/600 kyr (Chapman & Morrison 1994)
       - Mass extinction (10-km bolide ~1/75 Myr + LIP flood basalts ~1/30 Myr)
+      - Solar-type X700/X1000 superflares (Okamoto+2021) + Kessler LEO debris cascade (Kessler 1978)
     """
     jp = joint if joint is not None else hypothesis_joint_posterior()
     n_dot_b_med = jp["conditioned_null_c95"]["n_dot_b_p16_50_84"][1]
@@ -994,42 +1001,46 @@ def competing_risks_surviving_worlds(joint: dict | None = None) -> dict:
     lam_mass_ext = lam_ast_10km + lam_lip_basalt
     lam_nat_low = lam_vei8_mason + lam_ast_1km + lam_mass_ext
     lam_nat_earth = lam_vei8_rougier + lam_ast_1km + lam_mass_ext  # ~6.05e-5 /yr (~0.60%/cty)
+    lam_flare_x700 = 1.0 / 3000.0
+    lam_kessler_leo = 1.0 / 300.0
 
-    # (key, label, p_nuc_100, p_ai_bio_100, tau_res_yr, t_esc_yr, lam_nat_yr)
+    # (key, label, p_nuc_100, p_ai_bio_100, tau_res_yr, t_esc_yr, lam_nat_yr, lam_flare_yr, lam_kess_yr)
     specs = [
-        ("benign_fast", "Benign Hazards, Fast Escape (control)", 0.002, 0.010, 1000.0, 150.0, lam_nat_earth),
-        ("ord_baseline", "Ord (2020) + Earth VEI-8/NEA, 250 yr", 0.010, 0.130, 400.0, 250.0, lam_nat_earth),
-        ("ord_tight_fossil", "Ord + Tight Fossil Plateau + Earth Nat", 0.010, 0.130, 200.0, 400.0, lam_nat_earth),
-        ("escalating_race", "Elevated Nuc+AI (5%/25%) + Earth Nat", 0.050, 0.250, 300.0, 400.0, lam_nat_earth),
-        ("quiet_plateau", "Decarbonized/Resource Equilibrium", 0.005, 0.030, 150.0, 600.0, lam_nat_earth),
-        ("heavy_gravity_climb", "Ord + High-Delta-v Slow Climb (800 yr)", 0.010, 0.130, 250.0, 800.0, lam_nat_earth),
-        ("active_debris_volcanic", "Active Debris/Super-Volc (10x Earth Nat)", 0.010, 0.130, 250.0, 500.0, 10.0 * lam_nat_earth),
+        ("benign_fast", "Benign Hazards, Fast Escape (control)", 0.002, 0.010, 1000.0, 150.0, lam_nat_earth, 0.0, 0.0),
+        ("ord_baseline", "Ord (2020) + Earth VEI-8/NEA, 250 yr", 0.010, 0.130, 400.0, 250.0, lam_nat_earth, 0.0, 0.0),
+        ("ord_tight_fossil", "Ord + Tight Fossil Plateau + Earth Nat", 0.010, 0.130, 200.0, 400.0, lam_nat_earth, 0.0, 0.0),
+        ("escalating_race", "Elevated Nuc+AI (5%/25%) + Earth Nat", 0.050, 0.250, 300.0, 400.0, lam_nat_earth, 0.0, 0.0),
+        ("quiet_plateau", "Decarbonized/Resource Equilibrium", 0.005, 0.030, 150.0, 600.0, lam_nat_earth, 0.0, 0.0),
+        ("heavy_gravity_climb", "Ord + High-Delta-v Slow Climb (800 yr)", 0.010, 0.130, 250.0, 800.0, lam_nat_earth, 0.0, 0.0),
+        ("active_debris_volcanic", "Active Debris/Super-Volc (10x Earth Nat)", 0.010, 0.130, 250.0, 500.0, 10.0 * lam_nat_earth, 0.0, 0.0),
+        ("kessler_flare_congested", "Ord + Kepler Superflare + Kessler LEO Lock", 0.010, 0.130, 250.0, 500.0, lam_nat_earth, lam_flare_x700, lam_kessler_leo),
     ]
 
     regimes_med = [
-        _eval_competing_risk_regime(k, lbl, pn, pa, tr, te, n_dot_b_med, n_dot_a_med, lam_nat_yr=ln)
-        for k, lbl, pn, pa, tr, te, ln in specs
+        _eval_competing_risk_regime(k, lbl, pn, pa, tr, te, n_dot_b_med, n_dot_a_med, lam_nat_yr=ln, lam_flare_yr=lf, lam_kess_yr=lk)
+        for k, lbl, pn, pa, tr, te, ln, lf, lk in specs
     ]
     regimes_p16 = [
-        _eval_competing_risk_regime(k, lbl, pn, pa, tr, te, n_dot_b_p16, n_dot_a_p16, lam_nat_yr=ln)
-        for k, lbl, pn, pa, tr, te, ln in specs
+        _eval_competing_risk_regime(k, lbl, pn, pa, tr, te, n_dot_b_p16, n_dot_a_p16, lam_nat_yr=ln, lam_flare_yr=lf, lam_kess_yr=lk)
+        for k, lbl, pn, pa, tr, te, ln, lf, lk in specs
     ]
 
     # Sensitivity grid over T_esc (100..1000 yr) across k=1 (memoryless) vs k=4 (multi-milestone)
     t_esc_sweep_yr = [100.0, 150.0, 250.0, 400.0, 600.0, 800.0, 1000.0]
     sweep = {}
-    for s_key, pn, pa, tr, ln in (
-        ("benign", 0.002, 0.010, 1000.0, lam_nat_earth),
-        ("ord_moderate", 0.010, 0.130, 400.0, lam_nat_earth),
-        ("ord_tight_res", 0.010, 0.130, 200.0, lam_nat_earth),
-        ("elevated_race", 0.050, 0.250, 300.0, lam_nat_earth),
-        ("active_nat_10x", 0.010, 0.130, 250.0, 10.0 * lam_nat_earth),
+    for s_key, pn, pa, tr, ln, lf, lk in (
+        ("benign", 0.002, 0.010, 1000.0, lam_nat_earth, 0.0, 0.0),
+        ("ord_moderate", 0.010, 0.130, 400.0, lam_nat_earth, 0.0, 0.0),
+        ("ord_tight_res", 0.010, 0.130, 200.0, lam_nat_earth, 0.0, 0.0),
+        ("elevated_race", 0.050, 0.250, 300.0, lam_nat_earth, 0.0, 0.0),
+        ("active_nat_10x", 0.010, 0.130, 250.0, 10.0 * lam_nat_earth, 0.0, 0.0),
+        ("kessler_flare", 0.010, 0.130, 250.0, lam_nat_earth, lam_flare_x700, lam_kessler_leo),
     ):
         sweep[s_key] = [
             {
                 "t_esc_yr": te,
-                "k4": _eval_competing_risk_regime(s_key, s_key, pn, pa, tr, te, n_dot_b_med, n_dot_a_med, lam_nat_yr=ln, k_stages=4),
-                "k1": _eval_competing_risk_regime(s_key, s_key, pn, pa, tr, te, n_dot_b_med, n_dot_a_med, lam_nat_yr=ln, k_stages=1),
+                "k4": _eval_competing_risk_regime(s_key, s_key, pn, pa, tr, te, n_dot_b_med, n_dot_a_med, lam_nat_yr=ln, lam_flare_yr=lf, lam_kess_yr=lk, k_stages=4),
+                "k1": _eval_competing_risk_regime(s_key, s_key, pn, pa, tr, te, n_dot_b_med, n_dot_a_med, lam_nat_yr=ln, lam_flare_yr=lf, lam_kess_yr=lk, k_stages=1),
             }
             for te in t_esc_sweep_yr
         ]
@@ -1059,6 +1070,78 @@ def competing_risks_surviving_worlds(joint: dict | None = None) -> dict:
         "regimes_rare_p16": regimes_p16,
         "t_esc_sweep": sweep,
         "natural_geological_reset_horizons": nat_horizons,
+    }
+
+
+def additional_empirical_filters() -> dict:
+    """Data-backed secondary/upstream astrophysical filters & climate caveats.
+
+    Evaluates:
+      1. Close binary disk truncation (Raghavan+2010 multiplicity & log-normal P(d) with
+         mu=5.03, sigma=2.28 combined with Kraus+2016 a_cut=47 AU, S_bin=0.34 suppression).
+      2. Mantle mineralogy vs carbon worlds (Brewer & Fischer 2017, N=849 Keck/HIRES FGK:
+         C/O>1 <= 0.13% negligible; ~60% Earth-like 1<=Mg/Si<2 vs ~40% silica-rich Mg/Si<1).
+      3. Solar-type superflares (Notsu+2019; Okamoto+2021 Kepler+Gaia: ~7e33 erg every 3,000 yr,
+         ~1e34 erg every 6,000 yr) as selective electrical-grid / LEO resets.
+      4. Secondary debated axial-obliquity stabilization (Laskar et al. 1993).
+    """
+    f_single = 0.56
+    f_mult = 0.44
+    mu_logp = 5.03
+    sig_logp = 2.28
+    a_cut_au = 47.0
+    m_tot_msun = 1.50
+    p_cut_yr = math.sqrt((a_cut_au ** 3) / m_tot_msun)
+    p_cut_d = p_cut_yr * 365.25
+    logp_cut = math.log10(p_cut_d)
+    z_bin = (logp_cut - mu_logp) / sig_logp
+    frac_bin_inside_47au = 0.5 * (1.0 + math.erf(z_bin / math.sqrt(2.0)))
+    s_bin_kraus = 0.34
+    f_bin_sys_surv = f_single + f_mult * ((1.0 - frac_bin_inside_47au) + frac_bin_inside_47au * s_bin_kraus)
+
+    tau_x700 = 3000.0
+    tau_x1000 = 6000.0
+    lam_x700 = 1.0 / tau_x700
+    lam_x1000 = 1.0 / tau_x1000
+
+    return {
+        "binary_truncation": {
+            "f_single_raghavan": f_single,
+            "f_mult_raghavan": f_mult,
+            "a_cut_au_kraus": a_cut_au,
+            "p_cut_days": p_cut_d,
+            "frac_binaries_inside_47au": frac_bin_inside_47au,
+            "s_bin_kraus": s_bin_kraus,
+            "system_weighted_survival_frac": f_bin_sys_surv,
+            "system_weighted_suppression_frac": 1.0 - f_bin_sys_surv,
+        },
+        "mantle_mineralogy_brewer2017": {
+            "sample_n": 849,
+            "c_over_o_gt_1_upper_frac": 0.0013,
+            "mgsi_earthlike_1_to_2_frac": 0.60,
+            "mgsi_quartz_rich_lt_1_frac": 0.40,
+        },
+        "kepler_superflares_okamoto2021": {
+            "tau_x700_yr": tau_x700,
+            "tau_x1000_yr": tau_x1000,
+            "prob_x700_100yr": 1.0 - math.exp(-lam_x700 * 100.0),
+            "prob_x1000_100yr": 1.0 - math.exp(-lam_x1000 * 100.0),
+            "prob_x700_250yr": 1.0 - math.exp(-lam_x700 * 250.0),
+            "prob_x700_800yr": 1.0 - math.exp(-lam_x700 * 800.0),
+            "prob_x1000_250yr": 1.0 - math.exp(-lam_x1000 * 250.0),
+            "prob_x1000_800yr": 1.0 - math.exp(-lam_x1000 * 800.0),
+            "expected_x700_hits_1myr": lam_x700 * 1.0e6,
+            "expected_x1000_hits_1myr": lam_x1000 * 1.0e6,
+        },
+        "kessler_leo_closure": {
+            "citation": "Kessler & Cour-Palais (1978, JGR 83, A6, 2637)",
+            "tau_congested_yr": 300.0,
+            "mechanism": "endogenous Branch A LEO lockout preserving surface Branch B/plateau",
+        },
+        "moon_obliquity_stability": {
+            "citation": "Laskar, Joutel & Robutel (1993, Nature 361, 615)",
+            "status": "secondary_debated_climate_factor",
+        },
     }
 
 
@@ -1181,4 +1264,5 @@ def explore_open_bounds(t_grid: np.ndarray) -> dict:
         "joint_posterior": jp,
         "extension_bounds": physical_extension_bounds(joint=jp),
         "surviving_worlds": competing_risks_surviving_worlds(joint=jp),
+        "additional_filters": additional_empirical_filters(),
     }
