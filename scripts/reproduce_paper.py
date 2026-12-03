@@ -480,8 +480,8 @@ def main() -> int:
             (f"Shell $R_{{\\mathrm{{det}}}}=1$~kly (EIRP$\\ge {seti_bounds['volume_horizons'][1]['eirp_floor_w']:.1e}$~W)", f"$\\dot{{N}}\\mathbb{{E}}[L] < {seti_bounds['volume_horizons'][1]['max_active_mw_95']:.0f}$"),
             (f"Shell $R_{{\\mathrm{{det}}}}=5$~kly (EIRP$\\ge {seti_bounds['volume_horizons'][2]['eirp_floor_w']:.1e}$~W)", f"$\\dot{{N}}\\mathbb{{E}}[L] < {seti_bounds['volume_horizons'][2]['max_active_mw_95']:.1f}$"),
             (f"Shell $R_{{\\mathrm{{det}}}}=15$~kly (EIRP$\\ge {seti_bounds['volume_horizons'][3]['eirp_floor_w']:.1e}$~W)", f"$\\dot{{N}}\\mathbb{{E}}[L] < {seti_bounds['volume_horizons'][3]['max_active_mw_95']:.1f}$"),
-            (f"Full Disk $50$~kly (EIRP$\\ge {seti_bounds['volume_horizons'][4]['eirp_floor_w']:.1e}$~W)", f"$\\dot{{N}}\\mathbb{{E}}[L] < {seti_bounds['volume_horizons'][4]['max_active_mw_95']:.2f}$"),
-            ("Scope caveat: continuous isotropic only", "Beaming/low-duty relaxes"),
+            (f"Ideal All-Sky $50$~kly (Price Jy$\\ge {seti_bounds['volume_horizons'][4]['eirp_floor_w']:.1e}$~W)", f"$\\dot{{N}}\\mathbb{{E}}[L] < {seti_bounds['volume_horizons'][4]['max_active_mw_95']:.2f}$"),
+            ("Scope caveat: Price20 targeted beams", "Sky/duty/beaming absorbed in $f_{\\mathrm{det}}$"),
         ]
         for b, (slbl, sval) in zip(bio_rows, seti_lines):
             f.write(
@@ -651,12 +651,14 @@ def main() -> int:
         f.write(r"\end{table*}" + "\n")
 
     # Figure 7: Chabrier IMF Star-Lifetime Horizons & Two-Sided Planetary Goldilocks Plane
+    ob = csm.explore_open_bounds(t)
+    imf_h300 = ob["bound_imf_horizon"]["horizons"][-1]
     fig7 = os.path.join(paper_dir, "fig7_imf_goldilocks.pdf")
     fig, (ax_l, ax_r) = plt.subplots(1, 2, figsize=(10.6, 4.3))
     imf_gk_off_60 = csm.imf_weighted_emergence_curve(t60, f_mdwarf_surv=0.0, loeb_persistent=True)
-    ax_l.plot(t60, imf_gk_60["cum_norm"], color="black", lw=2.1, label=f"IMF G/K-Clock (<=60Gyr: {imf_gk_60['cum_today']*100:.1f}%, <=300Gyr: 51.8%)")
+    ax_l.plot(t60, imf_gk_60["cum_norm"], color="black", lw=2.1, label=f"IMF G/K-Clock (<=60Gyr: {imf_gk_60['cum_today']*100:.1f}%, <=300Gyr: {imf_h300['gk_cum_today']*100:.1f}%)")
     ax_l.plot(t60, imf_gk_off_60["cum_norm"], color="tab:blue", ls="--", lw=1.9, label=f"IMF Persistent G/K, f_M=0 (<=60Gyr: {imf_gk_off_60['cum_today']*100:.1f}%)")
-    ax_l.plot(t60, imf_m_60["cum_norm"], color="tab:red", ls="-.", lw=2.0, label=f"IMF Persistent M+GK, f_M=1 (<=60Gyr: {imf_m_60['cum_today']*100:.1f}%, <=300Gyr: 2.0%)")
+    ax_l.plot(t60, imf_m_60["cum_norm"], color="tab:red", ls="-.", lw=2.0, label=f"IMF Persistent M+GK, f_M=1 (<=60Gyr: {imf_m_60['cum_today']*100:.1f}%, <=300Gyr: {imf_h300['loeb_cum_today']*100:.1f}%)")
     ax_l.plot(t60, ap_mw_60["cum_norm"], color="tab:purple", ls=":", lw=2.0, label=f"MW-Disk SFH <=60Gyr ({ap_mw_60['cum_today']*100:.1f}%)")
     ax_l.axvline(csm.T_TODAY_GYR, color="tab:green", ls=":", lw=1.6, label="Today (13.80 Gyr)")
     ax_l.set_xlabel("Cosmic Time $t$ (Gyr, 60-Gyr Horizon)")
@@ -703,8 +705,7 @@ def main() -> int:
     plt.savefig(fig7, bbox_inches="tight")
     plt.close()
 
-    # Table 9 + Figure 8: Open Bounds & Methodological Pushback Stress Test
-    ob = csm.explore_open_bounds(t)
+    # Table 9 + Figure 8: Open Bounds & Methodological Pushback Stress Test (reusing ob computed above)
     tab8_path = os.path.join(paper_dir, "table_open_bounds.tex")
     with open(tab8_path, "w", encoding="utf-8") as f:
         f.write(r"\begin{table*}[t]" + "\n")
@@ -928,8 +929,8 @@ def main() -> int:
             r"Erlang-$k$ ($k=4$) Orbital Escape ($T_{\mathrm{esc}}$) Racing Nuclear, AI/Biotech, Asteroid/Volcanic "
             r"($p_{\mathrm{nat},100}$ from VEI-8 \cite{Rougier2018} + 1-km NEA \cite{Chapman1994}), Solar-Type Superflare/Kessler LEO Lockout "
             r"(\cite{Okamoto2021,Kessler1978}), and Non-Extinct Resource-Plateau Hazards ($\tau_{\mathrm{res}}$) Under $C_{95}$-Conditioned Throughput "
-            r"($\dot{N}_B = 6.68\times 10^{-5}\text{ yr}^{-1}$, $\dot{N}_A = 3.18\times 10^{-5}\text{ yr}^{-1}$; "
-            r"parentheses show 16th-pct rare-origin branch $\dot{N}_B = 6.48\times 10^{-6}\text{ yr}^{-1}$).}" + "\n"
+            f"($\\dot{{N}}_B = {sw['n_dot_b_med']:.2e}\\text{{ yr}}^{{-1}}$, $\\dot{{N}}_A = {sw['n_dot_a_med']:.2e}\\text{{ yr}}^{{-1}}$; "
+            f"parentheses show 16th-pct rare-origin branch $\\dot{{N}}_B = {sw['n_dot_b_p16']:.2e}\\text{{ yr}}^{{-1}}$)." + r"}" + "\n"
         )
         f.write(r"\label{tab:surviving_worlds}" + "\n")
         f.write(r"\resizebox{\textwidth}{!}{%" + "\n")

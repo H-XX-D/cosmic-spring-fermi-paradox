@@ -667,14 +667,19 @@ def two_sided_planetary_window(
 def chabrier_imf_grid(m_min: float = 0.08, m_max: float = 3.0, n_pts: int = 240) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Chabrier (2003) PASP 115, 763 Galactic-disk single-star IMF and MS lifetimes.
 
+    Uses base-10 logarithm per Chabrier Eq. (17): log-normal peak at m_c = 0.079 M_sun
+    with sigma = 0.69 in log10(M) for M <= 1.0 M_sun, joined continuously to x = 1.3
+    (M^-1.3 in dN/dlnM) above 1.0 M_sun.
     Returns (masses_sun, dN_dlnM_norm, tau_ms_gyr) with d(ln M) integration weights.
     """
     lnm = np.linspace(math.log(m_min), math.log(m_max), n_pts)
     m = np.exp(lnm)
-    a_log = math.exp(-((math.log(1.0) - math.log(0.079)) ** 2) / (2.0 * (0.69 ** 2)))
+    log10m = np.log10(m)
+    log10_mc = math.log10(0.079)
+    a_log = math.exp(-((0.0 - log10_mc) ** 2) / (2.0 * (0.69 ** 2)))
     xi = np.where(
         m <= 1.0,
-        np.exp(-((lnm - math.log(0.079)) ** 2) / (2.0 * (0.69 ** 2))),
+        np.exp(-((log10m - log10_mc) ** 2) / (2.0 * (0.69 ** 2))),
         a_log * (m ** -1.3),
     )
     xi = xi / float(np.trapezoid(xi, lnm))
@@ -789,18 +794,23 @@ def imf_horizon_sensitivity() -> dict:
 def hypothesis_joint_posterior(n_samples: int = 25000, seed: int = 42) -> dict:
     """Coupled Drake-Grimaldi hypothesis Monte Carlo across Sections 2-5 priors.
 
-    Combines empirical stellar/LGRB/exoplanet ranges (N_star_dot ~ U[1,2]/yr, LGRB 5-Gyr
-    survival U[0.45, 0.90], Salaris metal survival U[0.75, 0.95], G/K fraction of Chabrier
-    IMF U[0.12, 0.22], Hsu+2019 HZ rocky+small & SSTO-launchable fractions) with agnostic
-    log-uniform hypothesis priors on unmeasured biological/O2-land/lifetime/beaming factors:
+    Combines empirical stellar/LGRB/exoplanet ranges:
+      - SFR_Msun ~ U[0.7, 2.0] M_sun/yr (Robitaille & Whitney 2010; Licquia & Newman 2015)
+        divided by Chabrier mean stellar mass (~0.45 M_sun) * close-binary survival U[0.792, 0.905]
+      - LGRB 5-Gyr survival U[0.45, 0.90], Salaris metal survival U[0.75, 0.95],
+      - G/K fraction of base-10 Chabrier IMF U[0.12, 0.22] (exact 0.5-1.25 M_sun = 0.168),
+      - Hsu+2019 HZ rocky+small & SSTO-launchable fractions
+    with agnostic log-uniform priors on unmeasured biological/O2-land/lifetime/beaming factors:
       - f_bio ~ LogU[1e-3, 1.0]
       - f_O2_land ~ LogU[1e-2, 1.0]
       - E[L_eff] ~ LogU[1e2, 1e6] yr
       - f_detect ~ LogU[1e-2, 1.0]
-    Conditions on the full-disk 95% CW non-detection bound N_det = N_dot_B * E[L_eff] * f_det <= 3.00.
+    Conditions on the idealized full-disk 95% CW bound N_det = N_dot_B * E[L_eff] * f_det <= 3.00.
     """
     rng = np.random.default_rng(seed)
-    n_dot_star = rng.uniform(1.0, 2.0, n_samples)
+    sfr_msun_yr = rng.uniform(0.7, 2.0, n_samples)
+    f_bin_sys = rng.uniform(0.792, 0.905, n_samples)
+    n_dot_star = (sfr_msun_yr / 0.45) * f_bin_sys
     f_gk_imf = rng.uniform(0.12, 0.22, n_samples)
     f_lgrb_surv = rng.uniform(0.45, 0.90, n_samples)
     f_z_rocky = rng.uniform(0.75, 0.95, n_samples)

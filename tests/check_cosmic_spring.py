@@ -225,17 +225,23 @@ def run_checks() -> bool:
 
     # 13. Chabrier IMF Weighting (G/K vs Loeb M-dwarf persistence) & Two-Sided Goldilocks Window
     total += 1
+    m_ch, xi_ch, _ = csm.chabrier_imf_grid()
+    lnm_ch = np.log(m_ch)
+    mean_m_ch = float(np.trapezoid(m_ch * xi_ch, lnm_ch))
+    f_gk_ch = float(np.trapezoid(xi_ch * ((m_ch >= 0.50) & (m_ch <= 1.25)), lnm_ch))
+    assert 0.35 < mean_m_ch < 0.45 and 0.14 < f_gk_ch < 0.20
     t60 = np.linspace(0.1, 60.0, 1200)
     imf_gk = csm.imf_weighted_emergence_curve(t60, f_mdwarf_surv=0.0, loeb_persistent=False)
     imf_loeb_off = csm.imf_weighted_emergence_curve(t60, f_mdwarf_surv=0.0, loeb_persistent=True)
     imf_loeb_on = csm.imf_weighted_emergence_curve(t60, f_mdwarf_surv=1.0, loeb_persistent=True)
-    assert imf_loeb_on["t_peak_rate"] > 40.0 and imf_loeb_off["t_peak_rate"] < 26.0
+    assert imf_loeb_on["t_peak_rate"] > 26.0 and imf_loeb_off["t_peak_rate"] < 20.0
     assert imf_gk["cum_today"] > 0.45 and imf_loeb_on["cum_today"] < 0.15
     gold = csm.two_sided_planetary_window()
     assert gold["n_below_floor"] == 5 and gold["n_ssto_goldilocks"] == 19
     assert 0.05 < gold["frac_ssto_goldilocks"] < 0.12
     print(
-        f"  [ok] [IMF & GOLDILOCKS] 60Gyr peak: G/K-clock={imf_gk['t_peak_rate']:.2f} Gyr vs Loeb M-active={imf_loeb_on['t_peak_rate']:.1f} Gyr; "
+        f"  [ok] [IMF & GOLDILOCKS] Chabrier <M>={mean_m_ch:.3f}M_sun, f_GK={f_gk_ch*100:.1f}%; "
+        f"60Gyr peak: G/K-clock={imf_gk['t_peak_rate']:.2f} Gyr vs Loeb M-active={imf_loeb_on['t_peak_rate']:.1f} Gyr; "
         f"2-sided SSTO Goldilocks={gold['n_ssto_goldilocks']}/{gold['n_small']} ({gold['frac_ssto_goldilocks']*100:.1f}%): PASS"
     )
     passes += 1
@@ -263,7 +269,7 @@ def run_checks() -> bool:
     wl10k = [s for s in ob["bound3_seti_benchmarks"]["targeted"] if s["n_obs"] == 288315][0]
     assert math.isclose(wl50["published_1_over_n_pct"], 0.0660) and wl10k["f95_upper"] < 2e-5
     hz = ob["bound_imf_horizon"]["horizons"]
-    assert hz[0]["loeb_cum_today"] > 0.30 and hz[-1]["loeb_cum_today"] < 0.03
+    assert hz[0]["loeb_cum_today"] > 0.30 and hz[-1]["loeb_cum_today"] < 0.035
     assert ob["bound_imf_horizon"]["horizons"][1]["gk_cum_today"] > 0.50
     gcs_mh = csm.load_empirical_catalog("gcs_mh_salaris")
     b2_mh = [b for b in gcs_mh["bins"] if b["t_lo"] == 2.0][0]
