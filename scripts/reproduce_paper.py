@@ -787,11 +787,12 @@ def main() -> int:
             f"10kpc $f_{{95}}<{wl10k_iso*100:.4f}\\%$ ($f_{{\\mathrm{{det}}}}=0.01$: $<{wl10k_01*100:.3f}\\%$, Price $<{pr_01*100:.1f}\\%$) & "
             f"ISS degrades $>\\text{{few hundred pc}}$ \\\\\n"
         )
+        ps = jp["prior_sensitivity"]
         f.write(
             f"3b. Type III \\& Joint MC Posterior & Griffith+15 \\& 25k coupled Drake--Grimaldi draws & "
-            f"Type III $<{sg_iso['extragalactic_type3_f95_per_gal']*100:.4f}\\%$ ({jp['prior_violating_c95_frac']*100:.1f}\\% MC pruned) & "
-            f"Surviving med: $L_{{\\mathrm{{eff}}}}={jp['conditioned_null_c95']['l_eff_yr_p16_50_84'][1]:.0f}$ yr, $f_{{\\mathrm{{O_2,land}}}}={jp['conditioned_null_c95']['f_o2_land_med_p16_p84'][1]*100:.1f}\\%$ & "
-            f"{jp['prior_surviving_c95_frac']*100:.1f}\\% prior space fits $C_{{95}}=3$ \\\\\n"
+            f"Type III $<{sg_iso['extragalactic_type3_f95_per_gal']*100:.4f}\\%$ ({jp['prior_violating_c95_frac']*100:.1f}\\% base pruned; {ps['copernican_optimistic']['prior_violating_c95_frac']*100:.1f}\\% Copernican pruned) & "
+            f"Degeneracy: Rare-Bio {ps['rare_bio_only']['prior_surviving_c95_frac']*100:.1f}\\% vs Short-$L$ {ps['short_l_quiet_only']['prior_surviving_c95_frac']*100:.1f}\\% surv. & "
+            f"Base med: $L_{{\\mathrm{{eff}}}}={jp['conditioned_null_c95']['l_eff_yr_p16_50_84'][1]:.0f}$ yr, $f_{{\\mathrm{{O_2,land}}}}={jp['conditioned_null_c95']['f_o2_land_med_p16_p84'][1]*100:.1f}\\%$ \\\\\n"
         )
         f.write(r"\hline\hline" + "\n")
         f.write(r"\end{tabular}}" + "\n")
@@ -927,9 +928,9 @@ def main() -> int:
         f.write(
             r"\caption{Non-Naive Competing-Risks Survival Matrix Across $N=1$ Existential, Geological, Space-Weather, and Resource Benchmarks: "
             r"Erlang-$k$ ($k=4$) Orbital Escape ($T_{\mathrm{esc}}$) Racing Nuclear, AI/Biotech, Asteroid/Volcanic "
-            r"($p_{\mathrm{nat},100}$ from VEI-8 \cite{Rougier2018} + 1-km NEA \cite{Chapman1994}), Solar-Type Superflare/Kessler LEO Lockout "
+            r"($p_{\mathrm{nat},100}$ from VEI-8 \cite{Rougier2018} + 1-km NEA \cite{Chapman1994}), Solar-Type Superflare Rebuild/Kessler LEO Lockout "
             r"(\cite{Okamoto2021,Kessler1978}), and Non-Extinct Resource-Plateau Hazards ($\tau_{\mathrm{res}}$) Under $C_{95}$-Conditioned Throughput "
-            f"($\\dot{{N}}_B = {sw['n_dot_b_med']:.2e}\\text{{ yr}}^{{-1}}$, $\\dot{{N}}_A = {sw['n_dot_a_med']:.2e}\\text{{ yr}}^{{-1}}$; "
+            f"($\\dot{{N}}_B = {sw['n_dot_b_med']:.2e}\\text{{ yr}}^{{-1}}$, $\\dot{{N}}_A = {sw['n_dot_a_med']:.2e}\\text{{ yr}}^{{-1}}$, assuming quiet plateaus emit $\\eta_{{\\mathrm{{leak}}}}\\approx 0$; "
             f"parentheses show 16th-pct rare-origin branch $\\dot{{N}}_B = {sw['n_dot_b_p16']:.2e}\\text{{ yr}}^{{-1}}$)." + r"}" + "\n"
         )
         f.write(r"\label{tab:surviving_worlds}" + "\n")

@@ -495,12 +495,15 @@ def evaluate_metallicity_track(t_grid: np.ndarray, z_source: str = "apogee_gaia"
 
 
 def biological_kernel(dt_gyr: float, mu_bio: float = 4.0, sigma_bio: float = 0.35) -> float:
-    """Skewed log-normal biological maturation kernel (onset floor 1.0 Gyr)."""
+    """Truncated log-normal biological maturation kernel (onset floor 1.0 Gyr, unit mass)."""
     if dt_gyr <= 1.0:
         return 0.0
-    return (1.0 / (dt_gyr * sigma_bio * math.sqrt(2.0 * math.pi))) * math.exp(
+    z_floor = (math.log(1.0) - math.log(mu_bio)) / sigma_bio
+    tail_mass = 0.5 * math.erfc(z_floor / math.sqrt(2.0))
+    raw = (1.0 / (dt_gyr * sigma_bio * math.sqrt(2.0 * math.pi))) * math.exp(
         -((math.log(dt_gyr) - math.log(mu_bio)) ** 2) / (2.0 * sigma_bio ** 2)
     )
+    return raw / max(tail_mass, 1e-12)
 
 
 def compute_emergence_curve(
@@ -796,47 +799,77 @@ def hypothesis_joint_posterior(n_samples: int = 25000, seed: int = 42) -> dict:
 
     Combines empirical stellar/LGRB/exoplanet ranges:
       - SFR_Msun ~ U[0.7, 2.0] M_sun/yr (Robitaille & Whitney 2010; Licquia & Newman 2015)
-        divided by Chabrier mean stellar mass (~0.45 M_sun) * close-binary survival U[0.792, 0.905]
+        converted to planetary host systems/yr via exact Chabrier (2003) [0.08, 100] M_sun
+        mean stellar mass (<M_*> = 0.6045 M_sun), Raghavan+2010 multiplicity n_mult ~ U[1.47, 1.65]
+        stars/system (<M_sys> ~ 0.94 M_sun), and close-binary survival U[0.792, 0.905]
       - LGRB 5-Gyr survival U[0.45, 0.90], Salaris metal survival U[0.75, 0.95],
-      - G/K fraction of base-10 Chabrier IMF U[0.12, 0.22] (exact 0.5-1.25 M_sun = 0.168),
+      - G/K fraction of full Chabrier IMF U[0.12, 0.22] (exact 0.5-1.25 M_sun = 0.165),
       - Hsu+2019 HZ rocky+small & SSTO-launchable fractions
     with agnostic log-uniform priors on unmeasured biological/O2-land/lifetime/beaming factors:
-      - f_bio ~ LogU[1e-3, 1.0]
-      - f_O2_land ~ LogU[1e-2, 1.0]
-      - E[L_eff] ~ LogU[1e2, 1e6] yr
-      - f_detect ~ LogU[1e-2, 1.0]
-    Conditions on the idealized full-disk 95% CW bound N_det = N_dot_B * E[L_eff] * f_det <= 3.00.
+      - f_bio ~ LogU[1e-3, 1.0], f_O2_land ~ LogU[1e-2, 1.0], E[L_eff] ~ LogU[1e2, 1e6] yr, f_det ~ LogU[1e-2, 1.0]
+    and contrasts three targeted prior regimes (Copernican optimistic vs Rare-Bio vs Short-L/Quiet)
+    under the idealized full-disk 95% CW bound N_det = N_dot_B * E[L_eff] * f_det <= 3.00.
     """
-    rng = np.random.default_rng(seed)
-    sfr_msun_yr = rng.uniform(0.7, 2.0, n_samples)
-    f_bin_sys = rng.uniform(0.792, 0.905, n_samples)
-    n_dot_star = (sfr_msun_yr / 0.45) * f_bin_sys
-    f_gk_imf = rng.uniform(0.12, 0.22, n_samples)
-    f_lgrb_surv = rng.uniform(0.45, 0.90, n_samples)
-    f_z_rocky = rng.uniform(0.75, 0.95, n_samples)
-    eta_hz_rocky = rng.uniform(0.10, 0.55, n_samples)  # Hsu+2019 GK HZ rocky occurrence range
-    f_ssto_launch = rng.uniform(0.25, 0.75, n_samples)  # Branch-A launchable fraction of rocky HZ
+    m_full, xi_full, _ = chabrier_imf_grid(0.08, 100.0, 800)
+    mean_m_full = float(np.trapezoid(m_full * xi_full, np.log(m_full)))
 
-    f_bio = 10.0 ** rng.uniform(-3.0, 0.0, n_samples)
-    f_o2_land = 10.0 ** rng.uniform(-2.0, 0.0, n_samples)
-    l_eff_yr = 10.0 ** rng.uniform(2.0, 6.0, n_samples)
-    f_detect = 10.0 ** rng.uniform(-2.0, 0.0, n_samples)
+    def _run_prior_mc(
+        bio_log_bounds: tuple[float, float],
+        o2_log_bounds: tuple[float, float],
+        l_log_bounds: tuple[float, float],
+        seed_offset: int,
+    ) -> tuple[dict, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+        rng_loc = np.random.default_rng(seed + seed_offset)
+        sfr_msun_yr = rng_loc.uniform(0.7, 2.0, n_samples)
+        n_mult_sys = rng_loc.uniform(1.47, 1.65, n_samples)
+        f_bin_sys = rng_loc.uniform(0.792, 0.905, n_samples)
+        n_dot_star = (sfr_msun_yr / (mean_m_full * n_mult_sys)) * f_bin_sys
+        f_gk_imf = rng_loc.uniform(0.12, 0.22, n_samples)
+        f_lgrb_surv = rng_loc.uniform(0.45, 0.90, n_samples)
+        f_z_rocky = rng_loc.uniform(0.75, 0.95, n_samples)
+        eta_hz_rocky = rng_loc.uniform(0.10, 0.55, n_samples)
+        f_ssto_launch = rng_loc.uniform(0.25, 0.75, n_samples)
 
-    n_dot_b = n_dot_star * f_gk_imf * f_lgrb_surv * f_z_rocky * eta_hz_rocky * f_bio * f_o2_land
-    n_dot_a = n_dot_b * f_ssto_launch
-    n_active_intrinsic = n_dot_b * l_eff_yr
-    n_det = n_active_intrinsic * f_detect
+        f_bio = 10.0 ** rng_loc.uniform(bio_log_bounds[0], bio_log_bounds[1], n_samples)
+        f_o2_land = 10.0 ** rng_loc.uniform(o2_log_bounds[0], o2_log_bounds[1], n_samples)
+        l_eff_yr = 10.0 ** rng_loc.uniform(l_log_bounds[0], l_log_bounds[1], n_samples)
+        f_detect = 10.0 ** rng_loc.uniform(-2.0, 0.0, n_samples)
 
+        n_dot_b = n_dot_star * f_gk_imf * f_lgrb_surv * f_z_rocky * eta_hz_rocky * f_bio * f_o2_land
+        n_dot_a = n_dot_b * f_ssto_launch
+        n_active_intrinsic = n_dot_b * l_eff_yr
+        n_det = n_active_intrinsic * f_detect
+        surv = n_det <= 3.00
+        frac_violate = float(np.mean(~surv))
+        summary = {
+            "prior_violating_c95_frac": frac_violate,
+            "prior_surviving_c95_frac": 1.0 - frac_violate,
+            "uncond_n_det_median": float(np.median(n_det)),
+            "cond_n_dot_b_median": float(np.median(n_dot_b[surv])),
+            "cond_n_active_intrinsic_median": float(np.median(n_active_intrinsic[surv])),
+        }
+        return summary, n_dot_star, n_dot_b, n_dot_a, n_active_intrinsic, n_det, f_bio, f_o2_land, l_eff_yr, f_detect
+
+    base_sum, n_dot_star, n_dot_b, n_dot_a, n_active_intrinsic, n_det, f_bio, f_o2_land, l_eff_yr, f_detect = _run_prior_mc(
+        (-3.0, 0.0), (-2.0, 0.0), (2.0, 6.0), 0
+    )
     surv = n_det <= 3.00
-    frac_violate = float(np.mean(~surv))
 
     def _pct(arr: np.ndarray) -> list[float]:
         return [float(np.percentile(arr, 16)), float(np.median(arr)), float(np.percentile(arr, 84))]
 
+    prior_sensitivity = {
+        "copernican_optimistic": _run_prior_mc((-1.0, 0.0), (-1.0, 0.0), (4.0, 7.0), 1)[0],
+        "rare_bio_only": _run_prior_mc((-4.0, -2.0), (-1.0, 0.0), (4.0, 7.0), 2)[0],
+        "short_l_quiet_only": _run_prior_mc((-1.0, 0.0), (-1.0, 0.0), (2.0, 4.0), 3)[0],
+    }
+
     return {
         "n_samples": n_samples,
-        "prior_violating_c95_frac": frac_violate,
-        "prior_surviving_c95_frac": 1.0 - frac_violate,
+        "mean_m_chabrier_full": mean_m_full,
+        "n_dot_star_sys_p16_50_84": _pct(n_dot_star),
+        "prior_violating_c95_frac": base_sum["prior_violating_c95_frac"],
+        "prior_surviving_c95_frac": base_sum["prior_surviving_c95_frac"],
         "unconditioned": {
             "n_dot_b_p16_50_84": _pct(n_dot_b),
             "n_dot_a_p16_50_84": _pct(n_dot_a),
@@ -853,6 +886,7 @@ def hypothesis_joint_posterior(n_samples: int = 25000, seed: int = 42) -> dict:
             "l_eff_yr_p16_50_84": _pct(l_eff_yr[surv]),
             "f_detect_p16_50_84": _pct(f_detect[surv]),
         },
+        "prior_sensitivity": prior_sensitivity,
     }
 
 
@@ -932,7 +966,7 @@ def _eval_competing_risk_regime(
     lam_flare_yr: float = 0.0,
     lam_kess_yr: float = 0.0,
     flare_rebuild_yr: float = 75.0,
-    flare_stall_frac: float = 0.25,
+    flare_stall_frac: float = 0.0,
     k_stages: int = 4,
     t_spring_yr: float = 5.0e9,
     l_plat_yr: float = 1.0e6,
@@ -942,10 +976,10 @@ def _eval_competing_risk_regime(
 
     - Only Branch A launchable worlds experience Kessler LEO lockout (lam_kess_yr); SSTO-blocked
       Branch B worlds (n_dot_surf) cannot deploy dense LEO shells, so they race solely between
-      extinction/natural reset and fossil/resource plateau (plus coincidental grid-fossil stall).
+      extinction/natural reset and fossil/resource plateau.
     - Superflares delay orbital builds via rebuild lag (stretching effective T_esc by factor
-      1 + lam_flare * flare_rebuild_yr) and only induce permanent plateau arrest with conditional
-      probability flare_stall_frac when hitting late in finite-resource transitions.
+      1 + lam_flare * flare_rebuild_yr); baseline sets permanent flare_stall_frac = 0.0 because
+      Okamoto+2021 constrains flare frequency, not permanent societal stall.
     """
     lam_nuc = -math.log(max(1.0 - p_nuc_100, 1.0e-12)) / 100.0
     lam_ai = -math.log(max(1.0 - p_ai_bio_100, 1.0e-12)) / 100.0

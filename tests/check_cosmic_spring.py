@@ -279,7 +279,12 @@ def run_checks() -> bool:
     hz_g = sp["type_g"]["insol_matched_hz_small_0p67_2p25"]
     assert hz_g["period_range_d"] == [160.0, 640.0] and hz_g["frac_ssto_abc_full_bracket"][0] > 0.15
     jp = ob["joint_posterior"]
-    assert 0.15 < jp["prior_violating_c95_frac"] < 0.30
+    assert 0.15 < jp["prior_violating_c95_frac"] < 0.25
+    assert jp["mean_m_chabrier_full"] > 0.55 and 1.0 < jp["n_dot_star_sys_p16_50_84"][1] < 1.5
+    psens = jp["prior_sensitivity"]
+    assert psens["copernican_optimistic"]["prior_violating_c95_frac"] > 0.85
+    assert psens["rare_bio_only"]["prior_surviving_c95_frac"] > 0.70
+    assert psens["short_l_quiet_only"]["prior_surviving_c95_frac"] > 0.75
     ext = ob["extension_bounds"]
     assert math.isclose(ext["resource_cycle_window"]["g10_tau_hz_gyr"], 6.0)
     assert math.isclose(ext["resource_cycle_window"]["g10_post_o2_window_gyr"], 2.0)
@@ -313,15 +318,15 @@ def run_checks() -> bool:
         assert math.isclose(rm["p_plat_surf"] + rm["p_ext_surf"], 1.0, rel_tol=1e-9)
         lam_stop = rm["lam_ext_per_yr"] + rm["lam_res_per_yr"]
         assert math.isclose(rm["tau_prec_a_yr"], (1.0 - rm["p_esc_a"]) / lam_stop, rel_tol=1e-9)
-        assert rm["n_conc_quiet_plat_1myr"] > 25.0
+        assert rm["n_conc_quiet_plat_1myr"] > 20.0
     by_key = {r["key"]: r for r in regs}
     assert by_key["benign_fast"]["p_esc_a"] > by_key["ord_baseline"]["p_esc_a"] > by_key["ord_tight_fossil"]["p_esc_a"] > by_key["heavy_gravity_climb"]["p_esc_a"]
     assert by_key["active_debris_volcanic"]["p_nat_100"] > 0.05 and by_key["active_debris_volcanic"]["p_esc_a"] < 0.12
     assert by_key["kessler_flare_congested"]["p_esc_a"] < 0.06 and by_key["kessler_flare_congested"]["p_plat_a"] > 0.70
-    # Verify SSTO-blocked Branch B worlds do NOT receive orbital Kessler lock
+    # Verify SSTO-blocked Branch B worlds do NOT receive orbital Kessler lock or ad-hoc flare stall
     assert math.isclose(
         by_key["kessler_flare_congested"]["lam_plat_surf_per_yr"],
-        1.0 / 250.0 + (1.0 / 3000.0) * 0.25,
+        1.0 / 250.0,
         rel_tol=1e-9,
     )
     assert by_key["quiet_plateau"]["p_plat_a"] > 0.70 and by_key["escalating_race"]["p_ext_a"] > 0.40
