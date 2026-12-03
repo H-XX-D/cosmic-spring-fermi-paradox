@@ -814,7 +814,8 @@ def hypothesis_joint_posterior(n_samples: int = 25000, seed: int = 42) -> dict:
 
     n_dot_b = n_dot_star * f_gk_imf * f_lgrb_surv * f_z_rocky * eta_hz_rocky * f_bio * f_o2_land
     n_dot_a = n_dot_b * f_ssto_launch
-    n_det = n_dot_b * l_eff_yr * f_detect
+    n_active_intrinsic = n_dot_b * l_eff_yr
+    n_det = n_active_intrinsic * f_detect
 
     surv = n_det <= 3.00
     frac_violate = float(np.mean(~surv))
@@ -829,11 +830,14 @@ def hypothesis_joint_posterior(n_samples: int = 25000, seed: int = 42) -> dict:
         "unconditioned": {
             "n_dot_b_p16_50_84": _pct(n_dot_b),
             "n_dot_a_p16_50_84": _pct(n_dot_a),
+            "n_active_intrinsic_p16_50_84": _pct(n_active_intrinsic),
             "n_det_p16_50_84": _pct(n_det),
         },
         "conditioned_null_c95": {
             "n_dot_b_p16_50_84": _pct(n_dot_b[surv]),
             "n_dot_a_p16_50_84": _pct(n_dot_a[surv]),
+            "n_active_intrinsic_p16_50_84": _pct(n_active_intrinsic[surv]),
+            "n_det_p16_50_84": _pct(n_det[surv]),
             "f_bio_med_p16_p84": _pct(f_bio[surv]),
             "f_o2_land_med_p16_p84": _pct(f_o2_land[surv]),
             "l_eff_yr_p16_50_84": _pct(l_eff_yr[surv]),
@@ -866,7 +870,8 @@ def physical_extension_bounds(joint: dict | None = None) -> dict:
     m31_dist_ly = 2.5e6
     beta_slow = 0.01
 
-    n_det_med = jp["unconditioned"]["n_det_p16_50_84"][1]
+    n_active_cond_med = jp["conditioned_null_c95"]["n_active_intrinsic_p16_50_84"][1]
+    n_det_cond_med = jp["conditioned_null_c95"]["n_det_p16_50_84"][1]
     mw_equiv_low = 1.0e10
     mw_equiv_high = 1.0e11
 
@@ -894,10 +899,11 @@ def physical_extension_bounds(joint: dict | None = None) -> dict:
             "intergalactic_2p5mly_slow_0p01c_myr": (m31_dist_ly / beta_slow) / 1.0e6,
         },
         "cosmic_scaling": {
-            "mw_uncond_n_det_median": n_det_med,
+            "mw_cond_n_active_intrinsic_median": n_active_cond_med,
+            "mw_cond_n_det_median": n_det_cond_med,
             "mw_c95_limit": 3.00,
             "mw_equiv_range": [mw_equiv_low, mw_equiv_high],
-            "universe_concurrent_at_n_det_med": [mw_equiv_low * n_det_med, mw_equiv_high * n_det_med],
+            "universe_concurrent_at_cond_intrinsic_med": [mw_equiv_low * n_active_cond_med, mw_equiv_high * n_active_cond_med],
             "universe_concurrent_at_1_per_mw": [mw_equiv_low, mw_equiv_high],
         },
     }
@@ -915,31 +921,45 @@ def _eval_competing_risk_regime(
     lam_nat_yr: float = 0.0,
     lam_flare_yr: float = 0.0,
     lam_kess_yr: float = 0.0,
+    flare_rebuild_yr: float = 75.0,
+    flare_stall_frac: float = 0.25,
     k_stages: int = 4,
     t_spring_yr: float = 5.0e9,
     l_plat_yr: float = 1.0e6,
     c95: float = 3.00,
 ) -> dict:
-    """Solve Erlang-k sequential escape racing nuclear/AI, natural reset, flares, Kessler & plateau."""
+    """Solve Erlang-k sequential escape racing nuclear/AI, natural reset, flares, Kessler & plateau.
+
+    - Only Branch A launchable worlds experience Kessler LEO lockout (lam_kess_yr); SSTO-blocked
+      Branch B worlds (n_dot_surf) cannot deploy dense LEO shells, so they race solely between
+      extinction/natural reset and fossil/resource plateau (plus coincidental grid-fossil stall).
+    - Superflares delay orbital builds via rebuild lag (stretching effective T_esc by factor
+      1 + lam_flare * flare_rebuild_yr) and only induce permanent plateau arrest with conditional
+      probability flare_stall_frac when hitting late in finite-resource transitions.
+    """
     lam_nuc = -math.log(max(1.0 - p_nuc_100, 1.0e-12)) / 100.0
     lam_ai = -math.log(max(1.0 - p_ai_bio_100, 1.0e-12)) / 100.0
     lam_ext = lam_nuc + lam_ai + lam_nat_yr
     lam_res = 1.0 / tau_res_yr
-    # Superflares and Kessler LEO lock arrest off-world escape while keeping surface biospheres alive
-    lam_plat_eff = lam_res + lam_flare_yr + lam_kess_yr
-    lam_stop = lam_ext + lam_plat_eff
-    stage_rate = float(k_stages) / t_esc_yr
+    lam_flare_stall = lam_flare_yr * flare_stall_frac
+    # Branch A effective climb rate slowed by superflare grid/LEO rebuilds
+    t_esc_eff_yr = t_esc_yr * (1.0 + lam_flare_yr * flare_rebuild_yr)
+    lam_plat_a = lam_res + lam_flare_stall + lam_kess_yr
+    lam_stop_a = lam_ext + lam_plat_a
+    stage_rate = float(k_stages) / t_esc_eff_yr
 
-    p_esc_a = (stage_rate / (lam_stop + stage_rate)) ** k_stages
+    p_esc_a = (stage_rate / (lam_stop_a + stage_rate)) ** k_stages
     p_stop_a = 1.0 - p_esc_a
-    p_ext_a = (lam_ext / lam_stop) * p_stop_a
-    p_plat_a = (lam_plat_eff / lam_stop) * p_stop_a
-    tau_prec_a_yr = p_stop_a / lam_stop  # exact E[min(T_esc, T_stop)] identity
+    p_ext_a = (lam_ext / lam_stop_a) * p_stop_a
+    p_plat_a = (lam_plat_a / lam_stop_a) * p_stop_a
+    tau_prec_a_yr = p_stop_a / lam_stop_a  # exact E[min(T_esc, T_stop)] identity
 
-    # Surface-locked Branch B worlds (SSTO-impossible): zero escape branch, race extinction+nat vs plateau
+    # Surface-locked Branch B worlds (SSTO-impossible): lam_kess_yr = 0 identically
     n_dot_surf = max(0.0, n_dot_b - n_dot_a)
-    p_plat_surf = lam_plat_eff / lam_stop
-    p_ext_surf = lam_ext / lam_stop
+    lam_plat_surf = lam_res + lam_flare_stall
+    lam_stop_surf = lam_ext + lam_plat_surf
+    p_plat_surf = lam_plat_surf / lam_stop_surf
+    p_ext_surf = lam_ext / lam_stop_surf
 
     rate_esc = n_dot_a * p_esc_a
     rate_plat_total = n_dot_a * p_plat_a + n_dot_surf * p_plat_surf
@@ -958,9 +978,11 @@ def _eval_competing_risk_regime(
         "lam_flare_yr": lam_flare_yr,
         "lam_kess_yr": lam_kess_yr,
         "lam_ext_per_yr": lam_ext,
-        "lam_res_per_yr": lam_plat_eff,
+        "lam_res_per_yr": lam_plat_a,
+        "lam_plat_surf_per_yr": lam_plat_surf,
         "tau_res_yr": tau_res_yr,
         "t_esc_yr": t_esc_yr,
+        "t_esc_eff_yr": t_esc_eff_yr,
         "k_stages": k_stages,
         "p_esc_a": p_esc_a,
         "p_plat_a": p_plat_a,
@@ -1089,15 +1111,19 @@ def additional_empirical_filters() -> dict:
     f_mult = 0.44
     mu_logp = 5.03
     sig_logp = 2.28
-    a_cut_au = 47.0
     m_tot_msun = 1.50
-    p_cut_yr = math.sqrt((a_cut_au ** 3) / m_tot_msun)
-    p_cut_d = p_cut_yr * 365.25
-    logp_cut = math.log10(p_cut_d)
-    z_bin = (logp_cut - mu_logp) / sig_logp
-    frac_bin_inside_47au = 0.5 * (1.0 + math.erf(z_bin / math.sqrt(2.0)))
-    s_bin_kraus = 0.34
-    f_bin_sys_surv = f_single + f_mult * ((1.0 - frac_bin_inside_47au) + frac_bin_inside_47au * s_bin_kraus)
+
+    def _bin_stats(a_au: float, s_bin: float) -> tuple[float, float, float]:
+        p_d = math.sqrt((a_au ** 3) / m_tot_msun) * 365.25
+        z_b = (math.log10(p_d) - mu_logp) / sig_logp
+        f_in = 0.5 * (1.0 + math.erf(z_b / math.sqrt(2.0)))
+        surv = f_single + f_mult * ((1.0 - f_in) + f_in * s_bin)
+        return p_d, f_in, surv
+
+    p_cut_d, frac_bin_inside_47au, f_bin_sys_surv = _bin_stats(47.0, 0.34)
+    # Kraus et al. (2016) quoted 1-sigma bounds: a_cut = 47 +59/-23 AU, S_bin = 0.34 +0.14/-0.15
+    _, f_in_lo, surv_hi_loose = _bin_stats(24.0, 0.48)
+    _, f_in_hi, surv_lo_strict = _bin_stats(106.0, 0.19)
 
     tau_x700 = 3000.0
     tau_x1000 = 6000.0
@@ -1108,11 +1134,13 @@ def additional_empirical_filters() -> dict:
         "binary_truncation": {
             "f_single_raghavan": f_single,
             "f_mult_raghavan": f_mult,
-            "a_cut_au_kraus": a_cut_au,
+            "a_cut_au_kraus": 47.0,
             "p_cut_days": p_cut_d,
             "frac_binaries_inside_47au": frac_bin_inside_47au,
-            "s_bin_kraus": s_bin_kraus,
+            "frac_binaries_inside_bracket": [f_in_lo, f_in_hi],
+            "s_bin_kraus": 0.34,
             "system_weighted_survival_frac": f_bin_sys_surv,
+            "system_weighted_survival_bracket": [surv_lo_strict, surv_hi_loose],
             "system_weighted_suppression_frac": 1.0 - f_bin_sys_surv,
         },
         "mantle_mineralogy_brewer2017": {

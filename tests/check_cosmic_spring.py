@@ -284,7 +284,7 @@ def run_checks() -> bool:
     assert 1.20 < ext["relativistic_and_intergalactic"]["ism_proton_ke_gev"] < 1.23
     assert math.isclose(ext["relativistic_and_intergalactic"]["mw_disk_cross_slow_0p01c_myr"], 10.0)
     assert ext["relativistic_and_intergalactic"]["intergalactic_2p5mly_slow_0p01c_myr"] > 240.0
-    assert ext["cosmic_scaling"]["universe_concurrent_at_n_det_med"][0] > 1.0e9
+    assert ext["cosmic_scaling"]["universe_concurrent_at_cond_intrinsic_med"][0] > 1.0e9
     print(
         f"  [ok] [OPEN BOUNDS & AUDIT] 17/18 radial peaks in 6.5-8.1kpc (Salaris GCS[2,3)={b2_mh['frac_above_zcrit']*100:.1f}%); "
         f"Goldilocks NASA={tw_cmp['frac_ssto_goldilocks']*100:.1f}% vs Hsu={tw_cmp['hsu_64d_small_two_sided_goldilocks']*100:.1f}%; "
@@ -292,7 +292,8 @@ def run_checks() -> bool:
         f"Joint MC C95-pruned={jp['prior_violating_c95_frac']*100:.1f}%; "
         f"Ext(0.9c KE={ext['relativistic_and_intergalactic']['specific_ke_over_c2']:.2f}c^2, "
         f"K0.7 t_HZ={ext['resource_cycle_window']['k07_tau_hz_gyr']:.2f}Gyr, "
-        f"Univ>={ext['cosmic_scaling']['universe_concurrent_at_n_det_med'][0]:.2e}): PASS"
+        f"CondActMed={ext['cosmic_scaling']['mw_cond_n_active_intrinsic_median']:.3f}, "
+        f"Univ>={ext['cosmic_scaling']['universe_concurrent_at_cond_intrinsic_med'][0]:.2e}): PASS"
     )
     passes += 1
 
@@ -310,7 +311,13 @@ def run_checks() -> bool:
     by_key = {r["key"]: r for r in regs}
     assert by_key["benign_fast"]["p_esc_a"] > by_key["ord_baseline"]["p_esc_a"] > by_key["ord_tight_fossil"]["p_esc_a"] > by_key["heavy_gravity_climb"]["p_esc_a"]
     assert by_key["active_debris_volcanic"]["p_nat_100"] > 0.05 and by_key["active_debris_volcanic"]["p_esc_a"] < 0.12
-    assert by_key["kessler_flare_congested"]["p_esc_a"] < 0.05 and by_key["kessler_flare_congested"]["p_plat_a"] > 0.70
+    assert by_key["kessler_flare_congested"]["p_esc_a"] < 0.06 and by_key["kessler_flare_congested"]["p_plat_a"] > 0.70
+    # Verify SSTO-blocked Branch B worlds do NOT receive orbital Kessler lock
+    assert math.isclose(
+        by_key["kessler_flare_congested"]["lam_plat_surf_per_yr"],
+        1.0 / 250.0 + (1.0 / 3000.0) * 0.25,
+        rel_tol=1e-9,
+    )
     assert by_key["quiet_plateau"]["p_plat_a"] > 0.70 and by_key["escalating_race"]["p_ext_a"] > 0.40
     nh = sw["natural_geological_reset_horizons"]
     assert nh["prob_hit_250yr_rougier"] < 0.02 and nh["expected_hits_1myr_mason"] > 10.0
@@ -321,7 +328,7 @@ def run_checks() -> bool:
     print(
         f"  [ok] [SURVIVING WORLDS & NAT RESETS] Ord250 P_esc={by_key['ord_baseline']['p_esc_a']*100:.1f}%; "
         f"HeavyGrav800 P_esc={by_key['heavy_gravity_climb']['p_esc_a']*100:.2f}%; "
-        f"Kessler+Flare P_esc={by_key['kessler_flare_congested']['p_esc_a']*100:.2f}% (Quiet={by_key['kessler_flare_congested']['p_plat_a']*100:.1f}%); "
+        f"Kessler+Flare P_esc={by_key['kessler_flare_congested']['p_esc_a']*100:.2f}% (QuietA={by_key['kessler_flare_congested']['p_plat_a']*100:.1f}%); "
         f"VEI-8/1km hits/Myr={nh['expected_hits_1myr_mason']:.1f}--{nh['expected_hits_1myr_rougier']:.1f}: PASS"
     )
     passes += 1
@@ -334,12 +341,13 @@ def run_checks() -> bool:
     sf = af["kepler_superflares_okamoto2021"]
     assert 0.45 < bt["frac_binaries_inside_47au"] < 0.55
     assert 0.84 < bt["system_weighted_survival_frac"] < 0.88
+    assert bt["system_weighted_survival_bracket"][0] < bt["system_weighted_survival_frac"] < bt["system_weighted_survival_bracket"][1]
     assert mm["c_over_o_gt_1_upper_frac"] <= 0.002 and math.isclose(mm["mgsi_earthlike_1_to_2_frac"] + mm["mgsi_quartz_rich_lt_1_frac"], 1.0)
     assert 0.07 < sf["prob_x700_250yr"] < 0.09 and 0.11 < sf["prob_x1000_800yr"] < 0.14
     assert sf["expected_x700_hits_1myr"] > 300.0 and af["moon_obliquity_stability"]["status"] == "secondary_debated_climate_factor"
     print(
         f"  [ok] [BINARY, Mg/Si & SUPERFLARES] Raghavan/Kraus <47AU={bt['frac_binaries_inside_47au']*100:.1f}% "
-        f"(sys surv={bt['system_weighted_survival_frac']*100:.1f}%); "
+        f"(sys surv={bt['system_weighted_survival_frac']*100:.1f}% [{bt['system_weighted_survival_bracket'][0]*100:.1f}--{bt['system_weighted_survival_bracket'][1]*100:.1f}%]); "
         f"Brewer17 Mg/Si<1={mm['mgsi_quartz_rich_lt_1_frac']*100:.0f}% (C/O>1<={mm['c_over_o_gt_1_upper_frac']*100:.2f}%); "
         f"Okamoto21 X700/800y={sf['prob_x700_800yr']*100:.1f}% ({sf['expected_x700_hits_1myr']:.0f}/Myr): PASS"
     )
