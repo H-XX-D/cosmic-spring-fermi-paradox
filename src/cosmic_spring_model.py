@@ -948,8 +948,17 @@ def hypothesis_joint_posterior(n_samples: int = 25000, seed: int = 42) -> dict:
         l_eff_yr = 10.0 ** rng_loc.uniform(l_log_bounds[0], l_log_bounds[1], n_samples)
         f_detect = 10.0 ** rng_loc.uniform(-2.0, 0.0, n_samples)
 
-        n_dot_b = n_dot_star * f_gk_imf * f_lgrb_surv * f_z_rocky * eta_hz_rocky * f_bio * f_o2_land
+        n_dot_raw_sys = sfr_msun_yr / (mean_m_full * n_mult_sys)
+        n_dot_star = n_dot_raw_sys * f_bin_sys
+        n_dot_gk = n_dot_star * f_gk_imf
+        n_dot_lgrb = n_dot_gk * f_lgrb_surv
+        n_dot_z = n_dot_lgrb * f_z_rocky
+        n_dot_hz_rocky = n_dot_z * eta_hz_rocky
+        n_dot_bio = n_dot_hz_rocky * f_bio
+        n_dot_pre_metal = n_dot_bio * (1.0 - f_o2_land)
+        n_dot_b = n_dot_bio * f_o2_land
         n_dot_a = n_dot_b * f_ssto_launch
+        n_dot_surf = n_dot_b - n_dot_a
         n_active_intrinsic = n_dot_b * l_eff_yr
         n_det = n_active_intrinsic * f_detect
         surv = n_det <= 3.00
@@ -961,12 +970,31 @@ def hypothesis_joint_posterior(n_samples: int = 25000, seed: int = 42) -> dict:
             "cond_n_dot_b_median": float(np.median(n_dot_b[surv])),
             "cond_n_active_intrinsic_median": float(np.median(n_active_intrinsic[surv])),
         }
-        return summary, n_dot_star, n_dot_b, n_dot_a, n_active_intrinsic, n_det, f_bio, f_o2_land, l_eff_yr, f_detect
+        stages = {
+            "n_dot_raw_sys": n_dot_raw_sys,
+            "n_dot_star": n_dot_star,
+            "n_dot_gk": n_dot_gk,
+            "n_dot_lgrb": n_dot_lgrb,
+            "n_dot_z": n_dot_z,
+            "n_dot_hz_rocky": n_dot_hz_rocky,
+            "n_dot_bio": n_dot_bio,
+            "n_dot_pre_metal": n_dot_pre_metal,
+            "n_dot_surf": n_dot_surf,
+            "n_dot_b": n_dot_b,
+            "n_dot_a": n_dot_a,
+            "n_active_intrinsic": n_active_intrinsic,
+            "n_det": n_det,
+            "f_bio": f_bio,
+            "f_o2_land": f_o2_land,
+            "l_eff_yr": l_eff_yr,
+            "f_detect": f_detect,
+            "f_ssto_launch": f_ssto_launch,
+            "surv": surv,
+        }
+        return summary, stages
 
-    base_sum, n_dot_star, n_dot_b, n_dot_a, n_active_intrinsic, n_det, f_bio, f_o2_land, l_eff_yr, f_detect = _run_prior_mc(
-        (-3.0, 0.0), (-2.0, 0.0), (2.0, 6.0), 0
-    )
-    surv = n_det <= 3.00
+    base_sum, st = _run_prior_mc((-3.0, 0.0), (-2.0, 0.0), (2.0, 6.0), 0)
+    surv = st["surv"]
 
     def _pct(arr: np.ndarray) -> list[float]:
         return [float(np.percentile(arr, 16)), float(np.median(arr)), float(np.percentile(arr, 84))]
@@ -980,24 +1008,34 @@ def hypothesis_joint_posterior(n_samples: int = 25000, seed: int = 42) -> dict:
     return {
         "n_samples": n_samples,
         "mean_m_chabrier_full": mean_m_full,
-        "n_dot_star_sys_p16_50_84": _pct(n_dot_star),
+        "n_dot_star_sys_p16_50_84": _pct(st["n_dot_star"]),
         "prior_violating_c95_frac": base_sum["prior_violating_c95_frac"],
         "prior_surviving_c95_frac": base_sum["prior_surviving_c95_frac"],
         "unconditioned": {
-            "n_dot_b_p16_50_84": _pct(n_dot_b),
-            "n_dot_a_p16_50_84": _pct(n_dot_a),
-            "n_active_intrinsic_p16_50_84": _pct(n_active_intrinsic),
-            "n_det_p16_50_84": _pct(n_det),
+            "n_dot_b_p16_50_84": _pct(st["n_dot_b"]),
+            "n_dot_a_p16_50_84": _pct(st["n_dot_a"]),
+            "n_active_intrinsic_p16_50_84": _pct(st["n_active_intrinsic"]),
+            "n_det_p16_50_84": _pct(st["n_det"]),
         },
         "conditioned_null_c95": {
-            "n_dot_b_p16_50_84": _pct(n_dot_b[surv]),
-            "n_dot_a_p16_50_84": _pct(n_dot_a[surv]),
-            "n_active_intrinsic_p16_50_84": _pct(n_active_intrinsic[surv]),
-            "n_det_p16_50_84": _pct(n_det[surv]),
-            "f_bio_med_p16_p84": _pct(f_bio[surv]),
-            "f_o2_land_med_p16_p84": _pct(f_o2_land[surv]),
-            "l_eff_yr_p16_50_84": _pct(l_eff_yr[surv]),
-            "f_detect_p16_50_84": _pct(f_detect[surv]),
+            "n_dot_raw_sys_p16_50_84": _pct(st["n_dot_raw_sys"][surv]),
+            "n_dot_star_p16_50_84": _pct(st["n_dot_star"][surv]),
+            "n_dot_gk_p16_50_84": _pct(st["n_dot_gk"][surv]),
+            "n_dot_lgrb_p16_50_84": _pct(st["n_dot_lgrb"][surv]),
+            "n_dot_z_p16_50_84": _pct(st["n_dot_z"][surv]),
+            "n_dot_hz_rocky_p16_50_84": _pct(st["n_dot_hz_rocky"][surv]),
+            "n_dot_bio_p16_50_84": _pct(st["n_dot_bio"][surv]),
+            "n_dot_pre_metal_p16_50_84": _pct(st["n_dot_pre_metal"][surv]),
+            "n_dot_surf_p16_50_84": _pct(st["n_dot_surf"][surv]),
+            "n_dot_b_p16_50_84": _pct(st["n_dot_b"][surv]),
+            "n_dot_a_p16_50_84": _pct(st["n_dot_a"][surv]),
+            "n_active_intrinsic_p16_50_84": _pct(st["n_active_intrinsic"][surv]),
+            "n_det_p16_50_84": _pct(st["n_det"][surv]),
+            "f_bio_med_p16_p84": _pct(st["f_bio"][surv]),
+            "f_o2_land_med_p16_p84": _pct(st["f_o2_land"][surv]),
+            "f_ssto_launch_med_p16_p84": _pct(st["f_ssto_launch"][surv]),
+            "l_eff_yr_p16_50_84": _pct(st["l_eff_yr"][surv]),
+            "f_detect_p16_50_84": _pct(st["f_detect"][surv]),
         },
         "prior_sensitivity": prior_sensitivity,
     }
@@ -1141,7 +1179,8 @@ def _eval_competing_risk_regime(
     """
     lam_nuc = -math.log(max(1.0 - p_nuc_100, 1.0e-12)) / 100.0
     lam_ai = -math.log(max(1.0 - p_ai_bio_100, 1.0e-12)) / 100.0
-    lam_ext = lam_nuc + lam_ai + lam_nat_yr
+    lam_anth = lam_nuc + lam_ai
+    lam_ext = lam_anth + lam_nat_yr
     lam_res = 1.0 / tau_res_yr
     lam_flare_stall = lam_flare_yr * flare_stall_frac
     # Branch A effective climb rate slowed by superflare grid/LEO rebuilds
@@ -1152,7 +1191,9 @@ def _eval_competing_risk_regime(
 
     p_esc_a = (stage_rate / (lam_stop_a + stage_rate)) ** k_stages
     p_stop_a = 1.0 - p_esc_a
-    p_ext_a = (lam_ext / lam_stop_a) * p_stop_a
+    p_ext_anth_a = (lam_anth / lam_stop_a) * p_stop_a
+    p_ext_nat_only_a = (lam_nat_yr / lam_stop_a) * p_stop_a
+    p_ext_a = p_ext_anth_a + p_ext_nat_only_a
     p_plat_a = (lam_plat_a / lam_stop_a) * p_stop_a
     tau_prec_a_yr = p_stop_a / lam_stop_a  # exact E[min(T_esc, T_stop)] identity
 
@@ -1161,10 +1202,16 @@ def _eval_competing_risk_regime(
     lam_plat_surf = lam_res + lam_flare_stall
     lam_stop_surf = lam_ext + lam_plat_surf
     p_plat_surf = lam_plat_surf / lam_stop_surf
-    p_ext_surf = lam_ext / lam_stop_surf
+    p_ext_anth_surf = lam_anth / lam_stop_surf
+    p_ext_nat_only_surf = lam_nat_yr / lam_stop_surf
+    p_ext_surf = p_ext_anth_surf + p_ext_nat_only_surf
 
     rate_esc = n_dot_a * p_esc_a
-    rate_plat_total = n_dot_a * p_plat_a + n_dot_surf * p_plat_surf
+    rate_plat_a = n_dot_a * p_plat_a
+    rate_plat_surf = n_dot_surf * p_plat_surf
+    rate_plat_total = rate_plat_a + rate_plat_surf
+    rate_ext_anth_total = n_dot_a * p_ext_anth_a + n_dot_surf * p_ext_anth_surf
+    rate_ext_nat_total = n_dot_a * p_ext_nat_only_a + n_dot_surf * p_ext_nat_only_surf
     n_esc_5gyr = rate_esc * t_spring_yr
     n_plat_5gyr = rate_plat_total * t_spring_yr
     n_conc_quiet_plat = rate_plat_total * l_plat_yr
@@ -1177,6 +1224,7 @@ def _eval_competing_risk_regime(
         "p_ai_bio_100": p_ai_bio_100,
         "p_nat_100": 1.0 - math.exp(-lam_nat_yr * 100.0),
         "lam_nat_yr": lam_nat_yr,
+        "lam_anth_yr": lam_anth,
         "lam_flare_yr": lam_flare_yr,
         "lam_kess_yr": lam_kess_yr,
         "lam_ext_per_yr": lam_ext,
@@ -1189,11 +1237,19 @@ def _eval_competing_risk_regime(
         "p_esc_a": p_esc_a,
         "p_plat_a": p_plat_a,
         "p_ext_a": p_ext_a,
+        "p_ext_anth_a": p_ext_anth_a,
+        "p_ext_nat_only_a": p_ext_nat_only_a,
         "tau_prec_a_yr": tau_prec_a_yr,
         "p_plat_surf": p_plat_surf,
         "p_ext_surf": p_ext_surf,
+        "p_ext_anth_surf": p_ext_anth_surf,
+        "p_ext_nat_only_surf": p_ext_nat_only_surf,
         "rate_esc_per_yr": rate_esc,
+        "rate_plat_a_per_yr": rate_plat_a,
+        "rate_plat_surf_per_yr": rate_plat_surf,
         "rate_plat_total_per_yr": rate_plat_total,
+        "rate_ext_anth_total_per_yr": rate_ext_anth_total,
+        "rate_ext_nat_total_per_yr": rate_ext_nat_total,
         "n_esc_5gyr": n_esc_5gyr,
         "n_plat_5gyr": n_plat_5gyr,
         "n_conc_quiet_plat_1myr": n_conc_quiet_plat,
@@ -1499,7 +1555,169 @@ def explore_open_bounds(t_grid: np.ndarray) -> dict:
         "bound3_rate_degeneracy": rate_degeneracy,
         "bound_imf_horizon": imf_horizon_sensitivity(),
         "joint_posterior": jp,
-        "extension_bounds": physical_extension_bounds(joint=jp),
-        "surviving_worlds": competing_risks_surviving_worlds(joint=jp),
+        "extension_bounds": (ext := physical_extension_bounds(joint=jp)),
+        "surviving_worlds": (sw := competing_risks_surviving_worlds(joint=jp)),
+        "bottleneck_catalog": bottleneck_ledger_catalog(joint=jp, ext=ext, sw=sw),
         "additional_filters": additional_empirical_filters(),
+    }
+
+
+def bottleneck_ledger_catalog(
+    joint: dict | None = None,
+    ext: dict | None = None,
+    sw: dict | None = None,
+) -> dict:
+    """Build a complete per-bottleneck throughput ledger and mixed-fate Galactic/Universal catalog.
+
+    Explicitly separates pre-metallurgical biospheres (below the fire/O2 wall: zero nuclear,
+    AI, Kessler, or fossil-plateau exposure) from post-metallurgical worlds (Branch B surface-locked
+    vs Branch A launchable), preserving exact conservation across biological outcomes.
+    """
+    jp = joint if joint is not None else hypothesis_joint_posterior()
+    ex = ext if ext is not None else physical_extension_bounds(joint=jp)
+    surv_w = sw if sw is not None else competing_risks_surviving_worlds(joint=jp)
+    cond = jp["conditioned_null_c95"]
+    cs = ex["cosmic_scaling"]
+    n_mw_lc = cs["n_mw_equiv_lightcone_cosmic_spring"]
+    n_mw_t0 = cs["n_mw_equiv_particle_horizon_t0"]
+
+    stages = [
+        ("0_stellar_systems", "Stellar systems formed (SFR / <M_sys>)", "MW SFR + Chabrier + Raghavan", "N/A", "Pre-stellar", cond["n_dot_raw_sys_p16_50_84"]),
+        ("1_binary_survived", "Wide/single surviving systems (Kraus+16)", "Kraus+16 <47 AU + Moe+19", "~85.7% (solar)", "Disk truncation", cond["n_dot_star_p16_50_84"]),
+        ("2_gk_dwarfs", "Long-lived G/K dwarf hosts (0.50-1.25 M_sun)", "Chabrier (2003) + Luger+15", "16.5% [12-22%]", "MS lifetime / XUV", cond["n_dot_gk_p16_50_84"]),
+        ("3_lgrb_survived", "Epochs surviving Cosmic-Noon LGRB reset", "APOGEE+Gaia + PJ14 LGRB", "45-90% (Solar 5Gyr)", "LGRB sterilization", cond["n_dot_lgrb_p16_50_84"]),
+        ("4_metallicity_zcrit", "Super-Z_crit geodynamo/rocky systems", "APOGEE+Gaia / Salaris GCS", "75-95% (>=0.38 Z_sun)", "Core/planet chemistry", cond["n_dot_z_p16_50_84"]),
+        ("5_rocky_hz", "Temperate rocky HZ planets (R<=1.6 R_E)", "Hsu+2019 FGK MES+vetting", "10-55% per GK", "Atmosphere / H/He wall", cond["n_dot_hz_rocky_p16_50_84"]),
+        ("6_living_biospheres", "Living biospheres (f_bio, C95-conditioned)", "Unmeasured prior [1e-3, 1]", f"{cond['f_bio_med_p16_p84'][1]*100:.1f}% cond. med", "Pre-tech nat resets only", cond["n_dot_bio_p16_50_84"]),
+        ("7a_pre_metallurgical", "Pre-metallurgical / aquatic (1 - f_O2,land)", "Belcher+10; Balbi+24; Lingam+19", f"{(1.0-cond['f_o2_land_med_p16_p84'][1])*100:.1f}% of bio", "Natural resets ONLY (tau_ME=21.4Myr)", cond["n_dot_pre_metal_p16_50_84"]),
+        ("7b_metallurgical_total", "Industrial / fire-capable total (Branch B)", "O2>=16-18% + subaerial ores", f"{cond['f_o2_land_med_p16_p84'][1]*100:.1f}% cond. med", "Nuc + AI + Nat + Plateau", cond["n_dot_b_p16_50_84"]),
+        ("8a_surface_locked_b", "High-Delta-v SSTO-blocked (Branch B - A)", "NASA ps / Kepler / Hsu+19", f"{(1.0-cond['f_ssto_launch_med_p16_p84'][1])*100:.1f}% of B", "Nuc+AI+Nat+Plateau (kess=0)", cond["n_dot_surf_p16_50_84"]),
+        ("8b_launch_capable_a", "Low-Delta-v orbital-capable (Branch A)", "Delta-v<=11.14 km/s + Retention", f"{cond['f_ssto_launch_med_p16_p84'][1]*100:.1f}% of B", "Full race (+Kessler/Flare)", cond["n_dot_a_p16_50_84"]),
+    ]
+
+    stage_rows = []
+    for key, label, anchor, frac_str, applies, pcts in stages:
+        r_med = pcts[1]
+        stage_rows.append({
+            "key": key,
+            "stage": label,
+            "empirical_anchor": anchor,
+            "pass_fraction": frac_str,
+            "active_threats": applies,
+            "mw_rate_per_yr_p16_50_84": pcts,
+            "mw_5gyr_cumulative_med": r_med * 5.0e9,
+            "mw_conc_at_1myr_med": r_med * 1.0e6,
+            "lightcone_conc_1myr_med": r_med * 1.0e6 * n_mw_lc,
+        })
+
+    # Mixed-fate biological catalog: conserve total biological throughput r_bio_cond_med identically
+    r_bio_cond_med = cond["n_dot_bio_p16_50_84"][1]
+    r_pre_marginal_med = cond["n_dot_pre_metal_p16_50_84"][1]
+    r_b_med = cond["n_dot_b_p16_50_84"][1]
+    r_a_med = cond["n_dot_a_p16_50_84"][1]
+    r_surf_med = max(0.0, r_b_med - r_a_med)
+    r_pre_cons = max(0.0, r_bio_cond_med - r_b_med)
+
+    mixed_regimes = {}
+    tau_me_yr = surv_w["natural_geological_reset_horizons"]["mass_ext_mean_interval_myr"] * 1.0e6  # ~21.4 Myr ceiling
+    for rm in surv_w["regimes_median"]:
+        rate_esc = rm["rate_esc_per_yr"]
+        rate_plat_a = rm["rate_plat_a_per_yr"]
+        rate_plat_surf = rm["rate_plat_surf_per_yr"]
+        rate_anth = rm["rate_ext_anth_total_per_yr"]
+        rate_nat = rm["rate_ext_nat_total_per_yr"]
+        # Normalize Branch B sub-channels to exact r_b_med so pre_cons + Branch_B == r_bio_cond_med
+        sum_b = rate_esc + rate_plat_a + rate_plat_surf + rate_anth + rate_nat
+        scale_b = r_b_med / max(sum_b, 1e-30)
+        rate_esc *= scale_b
+        rate_plat_a *= scale_b
+        rate_plat_surf *= scale_b
+        rate_anth *= scale_b
+        rate_nat *= scale_b
+        tot_bio_sum = r_pre_cons + rate_esc + rate_plat_a + rate_plat_surf + rate_anth + rate_nat
+
+        categories = [
+            {
+                "category": "Pre-metallurgical / aquatic biospheres",
+                "threats_active": "Natural mass extinctions ONLY (0 tech/Kessler)",
+                "mw_rate_per_yr": r_pre_cons,
+                "share_of_bio": r_pre_cons / tot_bio_sum,
+                "mw_5gyr_cum": r_pre_cons * 5.0e9,
+                "mw_conc_1myr": r_pre_cons * 1.0e6,
+                "mw_conc_natural_21myr": r_pre_cons * tau_me_yr,
+                "lightcone_conc_1myr": r_pre_cons * 1.0e6 * n_mw_lc,
+                "em_detectable": False,
+            },
+            {
+                "category": "Branch B surface-locked living plateaus",
+                "threats_active": "Nuc+AI+Nat+Resource (Kessler=0, P_esc=0)",
+                "mw_rate_per_yr": rate_plat_surf,
+                "share_of_bio": rate_plat_surf / tot_bio_sum,
+                "mw_5gyr_cum": rate_plat_surf * 5.0e9,
+                "mw_conc_1myr": rate_plat_surf * 1.0e6,
+                "lightcone_conc_1myr": rate_plat_surf * 1.0e6 * n_mw_lc,
+                "em_detectable": False,
+            },
+            {
+                "category": "Branch A grounded living plateaus",
+                "threats_active": "Nuc+AI+Nat+Resource (+Kessler LEO lock)",
+                "mw_rate_per_yr": rate_plat_a,
+                "share_of_bio": rate_plat_a / tot_bio_sum,
+                "mw_5gyr_cum": rate_plat_a * 5.0e9,
+                "mw_conc_1myr": rate_plat_a * 1.0e6,
+                "lightcone_conc_1myr": rate_plat_a * 1.0e6 * n_mw_lc,
+                "em_detectable": False,
+            },
+            {
+                "category": "Branch A off-world escaped societies",
+                "threats_active": "Survived climb; C95 bounds loud L_post",
+                "mw_rate_per_yr": rate_esc,
+                "share_of_bio": rate_esc / tot_bio_sum,
+                "mw_5gyr_cum": rate_esc * 5.0e9,
+                "mw_conc_1myr": rate_esc * 1.0e6,
+                "lightcone_conc_1myr": rate_esc * 1.0e6 * n_mw_lc,
+                "em_detectable": True,
+                "max_loud_l_post_yr": rm["max_post_escape_leakage_yr_at_c95"],
+            },
+            {
+                "category": "Anthropogenic extinction (Nuc + AI/Bio)",
+                "threats_active": "Only post-metallurgical worlds (0 below wall)",
+                "mw_rate_per_yr": rate_anth,
+                "share_of_bio": rate_anth / tot_bio_sum,
+                "mw_5gyr_cum": rate_anth * 5.0e9,
+                "mw_conc_1myr": 0.0,
+                "lightcone_conc_1myr": 0.0,
+                "em_detectable": False,
+            },
+            {
+                "category": "Natural extinction/reset during climb (VEI-8/Bolide)",
+                "threats_active": "Active during industrial race",
+                "mw_rate_per_yr": rate_nat,
+                "share_of_bio": rate_nat / tot_bio_sum,
+                "mw_5gyr_cum": rate_nat * 5.0e9,
+                "mw_conc_1myr": 0.0,
+                "lightcone_conc_1myr": 0.0,
+                "em_detectable": False,
+            },
+        ]
+        mixed_regimes[rm["key"]] = {
+            "label": rm["label"],
+            "tot_bio_rate_per_yr": tot_bio_sum,
+            "categories": categories,
+            "spacelike_t0_active_med": cs["universe_spacelike_t0_active_med_p16_p84"][0],
+            "lightcone_active_med": cs["universe_lightcone_active_med_p16_p84"][0],
+        }
+
+    return {
+        "n_mw_lightcone_eff": n_mw_lc,
+        "n_mw_spacelike_t0": n_mw_t0,
+        "tau_mass_ext_yr": tau_me_yr,
+        "r_bio_cond_med": r_bio_cond_med,
+        "r_pre_metal_med": r_pre_marginal_med,
+        "r_pre_metal_conserved": r_pre_cons,
+        "r_b_cond_med": r_b_med,
+        "r_a_cond_med": r_a_med,
+        "r_surf_cond_med": r_surf_med,
+        "stage_catalog": stage_rows,
+        "mixed_regimes": mixed_regimes,
     }

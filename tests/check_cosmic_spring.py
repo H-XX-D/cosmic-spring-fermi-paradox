@@ -407,6 +407,28 @@ def run_checks() -> bool:
     print(f"  [ok] [MANUSCRIPT SYNC GUARD] Verified {len(expected_tokens)} LaTeX & {len(readme_tokens)} README live invariants: PASS")
     passes += 1
 
+    # 18. Per-Bottleneck Ledger, Anthropogenic/Natural Split & Mixed-Fate Conservation Check
+    total += 1
+    bc = ob["bottleneck_catalog"]
+    st_rates = [r["mw_rate_per_yr_p16_50_84"][1] for r in bc["stage_catalog"][:7]]
+    assert all(st_rates[i] > st_rates[i + 1] for i in range(len(st_rates) - 1)), "Upstream stage rates must strictly decrease"
+    for rm in sw["regimes_median"]:
+        assert math.isclose(rm["p_ext_anth_a"] + rm["p_ext_nat_only_a"], rm["p_ext_a"], rel_tol=1e-9)
+        assert math.isclose(rm["p_ext_anth_surf"] + rm["p_ext_nat_only_surf"], rm["p_ext_surf"], rel_tol=1e-9)
+    for mkey, mreg in bc["mixed_regimes"].items():
+        tot_r = sum(c["mw_rate_per_yr"] for c in mreg["categories"])
+        tot_sh = sum(c["share_of_bio"] for c in mreg["categories"])
+        assert math.isclose(tot_r, bc["r_bio_cond_med"], rel_tol=1e-9), f"Conservation failed for {mkey}"
+        assert math.isclose(tot_sh, 1.0, rel_tol=1e-9)
+    ord_m = bc["mixed_regimes"]["ord_baseline"]["categories"]
+    assert ord_m[0]["share_of_bio"] > 0.85 and not ord_m[0]["em_detectable"] and ord_m[3]["em_detectable"]
+    print(
+        f"  [ok] [BOTTLENECK CATALOG] 11-stage ledger + mixed partition conserved ({bc['r_bio_cond_med']:.2e}/yr: "
+        f"pre-metal={ord_m[0]['share_of_bio']*100:.1f}%, quiet-plat={(ord_m[1]['share_of_bio']+ord_m[2]['share_of_bio'])*100:.1f}%, "
+        f"esc={ord_m[3]['share_of_bio']*100:.2f}%, anth={ord_m[4]['share_of_bio']*100:.2f}%, nat={ord_m[5]['share_of_bio']*100:.2f}%): PASS"
+    )
+    passes += 1
+
     print("=" * 80)
     print(f"TOTAL CHECKS: {passes} / {total} PASSED")
     print("=" * 80)

@@ -1,0 +1,740 @@
+{
+  "n_mw_lightcone_eff": 783482403.2536447,
+  "n_mw_spacelike_t0": 55661173874.4432,
+  "tau_mass_ext_yr": 21428571.42857143,
+  "r_bio_cond_med": 0.0006281008875883494,
+  "r_pre_metal_med": 0.00046881114862792536,
+  "r_pre_metal_conserved": 0.0005712389641308605,
+  "r_b_cond_med": 5.686192345748889e-05,
+  "r_a_cond_med": 2.7223866030376e-05,
+  "r_surf_cond_med": 2.9638057427112893e-05,
+  "stage_catalog": [
+    {
+      "key": "0_stellar_systems",
+      "stage": "Stellar systems formed (SFR / <M_sys>)",
+      "empirical_anchor": "MW SFR + Chabrier + Raghavan",
+      "pass_fraction": "N/A",
+      "active_threats": "Pre-stellar",
+      "mw_rate_per_yr_p16_50_84": [
+        0.9554693448497218,
+        1.4193063032396471,
+        1.8948907416841225
+      ],
+      "mw_5gyr_cumulative_med": 7096531516.1982355,
+      "mw_conc_at_1myr_med": 1419306.303239647,
+      "lightcone_conc_1myr_med": 1112001513415244.9
+    },
+    {
+      "key": "1_binary_survived",
+      "stage": "Wide/single surviving systems (Kraus+16)",
+      "empirical_anchor": "Kraus+16 <47 AU + Moe+19",
+      "pass_fraction": "~85.7% (solar)",
+      "active_threats": "Disk truncation",
+      "mw_rate_per_yr_p16_50_84": [
+        0.8092514479451791,
+        1.2044285295589297,
+        1.605880947069641
+      ],
+      "mw_5gyr_cumulative_med": 6022142647.794648,
+      "mw_conc_at_1myr_med": 1204428.5295589296,
+      "lightcone_conc_1myr_med": 943648558886083.6
+    },
+    {
+      "key": "2_gk_dwarfs",
+      "stage": "Long-lived G/K dwarf hosts (0.50-1.25 M_sun)",
+      "empirical_anchor": "Chabrier (2003) + Luger+15",
+      "pass_fraction": "16.5% [12-22%]",
+      "active_threats": "MS lifetime / XUV",
+      "mw_rate_per_yr_p16_50_84": [
+        0.13303787346180784,
+        0.19700076277102502,
+        0.27842974301597057
+      ],
+      "mw_5gyr_cumulative_med": 985003813.8551251,
+      "mw_conc_at_1myr_med": 197000.762771025,
+      "lightcone_conc_1myr_med": 154346631058643.8
+    },
+    {
+      "key": "3_lgrb_survived",
+      "stage": "Epochs surviving Cosmic-Noon LGRB reset",
+      "empirical_anchor": "APOGEE+Gaia + PJ14 LGRB",
+      "pass_fraction": "45-90% (Solar 5Gyr)",
+      "active_threats": "LGRB sterilization",
+      "mw_rate_per_yr_p16_50_84": [
+        0.08441766731396858,
+        0.12913159511331668,
+        0.19284727565369617
+      ],
+      "mw_5gyr_cumulative_med": 645657975.5665834,
+      "mw_conc_at_1myr_med": 129131.59511331668,
+      "lightcone_conc_1myr_med": 101172332475357.95
+    },
+    {
+      "key": "4_metallicity_zcrit",
+      "stage": "Super-Z_crit geodynamo/rocky systems",
+      "empirical_anchor": "APOGEE+Gaia / Salaris GCS",
+      "pass_fraction": "75-95% (>=0.38 Z_sun)",
+      "active_threats": "Core/planet chemistry",
+      "mw_rate_per_yr_p16_50_84": [
+        0.07085331354612652,
+        0.1096775542836841,
+        0.16442622606406634
+      ],
+      "mw_5gyr_cumulative_med": 548387771.4184206,
+      "mw_conc_at_1myr_med": 109677.5542836841,
+      "lightcone_conc_1myr_med": 85930433813162.89
+    },
+    {
+      "key": "5_rocky_hz",
+      "stage": "Temperate rocky HZ planets (R<=1.6 R_E)",
+      "empirical_anchor": "Hsu+2019 FGK MES+vetting",
+      "pass_fraction": "10-55% per GK",
+      "active_threats": "Atmosphere / H/He wall",
+      "mw_rate_per_yr_p16_50_84": [
+        0.01654796357375221,
+        0.03280126894128812,
+        0.05876905345896462
+      ],
+      "mw_5gyr_cumulative_med": 164006344.7064406,
+      "mw_conc_at_1myr_med": 32801.268941288115,
+      "lightcone_conc_1myr_med": 25699217019889.547
+    },
+    {
+      "key": "6_living_biospheres",
+      "stage": "Living biospheres (f_bio, C95-conditioned)",
+      "empirical_anchor": "Unmeasured prior [1e-3, 1]",
+      "pass_fraction": "1.9% cond. med",
+      "active_threats": "Pre-tech nat resets only",
+      "mw_rate_per_yr_p16_50_84": [
+        8.10221740215105e-05,
+        0.0006281008875883494,
+        0.006901780697533045
+      ],
+      "mw_5gyr_cumulative_med": 3140504.4379417473,
+      "mw_conc_at_1myr_med": 628.1008875883495,
+      "lightcone_conc_1myr_med": 492105992893.46735
+    },
+    {
+      "key": "7a_pre_metallurgical",
+      "stage": "Pre-metallurgical / aquatic (1 - f_O2,land)",
+      "empirical_anchor": "Belcher+10; Balbi+24; Lingam+19",
+      "pass_fraction": "92.1% of bio",
+      "active_threats": "Natural resets ONLY (tau_ME=21.4Myr)",
+      "mw_rate_per_yr_p16_50_84": [
+        5.67575657432373e-05,
+        0.00046881114862792536,
+        0.005552329982863569
+      ],
+      "mw_5gyr_cumulative_med": 2344055.743139627,
+      "mw_conc_at_1myr_med": 468.8111486279254,
+      "lightcone_conc_1myr_med": 367305285399.1086
+    },
+    {
+      "key": "7b_metallurgical_total",
+      "stage": "Industrial / fire-capable total (Branch B)",
+      "empirical_anchor": "O2>=16-18% + subaerial ores",
+      "pass_fraction": "7.9% cond. med",
+      "active_threats": "Nuc + AI + Nat + Plateau",
+      "mw_rate_per_yr_p16_50_84": [
+        5.3908738715626595e-06,
+        5.686192345748889e-05,
+        0.0006800574425850018
+      ],
+      "mw_5gyr_cumulative_med": 284309.6172874445,
+      "mw_conc_at_1myr_med": 56.86192345748889,
+      "lightcone_conc_1myr_med": 44550316444.09819
+    },
+    {
+      "key": "8a_surface_locked_b",
+      "stage": "High-Delta-v SSTO-blocked (Branch B - A)",
+      "empirical_anchor": "NASA ps / Kepler / Hsu+19",
+      "pass_fraction": "50.6% of B",
+      "active_threats": "Nuc+AI+Nat+Plateau (kess=0)",
+      "mw_rate_per_yr_p16_50_84": [
+        2.490878145277348e-06,
+        2.7455540475315057e-05,
+        0.0003363289062980258
+      ],
+      "mw_5gyr_cumulative_med": 137277.7023765753,
+      "mw_conc_at_1myr_med": 27.455540475315058,
+      "lightcone_conc_1myr_med": 21510932834.227554
+    },
+    {
+      "key": "8b_launch_capable_a",
+      "stage": "Low-Delta-v orbital-capable (Branch A)",
+      "empirical_anchor": "Delta-v<=11.14 km/s + Retention",
+      "pass_fraction": "49.4% of B",
+      "active_threats": "Full race (+Kessler/Flare)",
+      "mw_rate_per_yr_p16_50_84": [
+        2.5362713601581208e-06,
+        2.7223866030376e-05,
+        0.0003287781196352943
+      ],
+      "mw_5gyr_cumulative_med": 136119.33015187999,
+      "mw_conc_at_1myr_med": 27.223866030376,
+      "lightcone_conc_1myr_med": 21329419983.33425
+    }
+  ],
+  "mixed_regimes": {
+    "benign_fast": {
+      "label": "Benign Hazards, Fast Escape (control)",
+      "tot_bio_rate_per_yr": 0.0006281008875883494,
+      "categories": [
+        {
+          "category": "Pre-metallurgical / aquatic biospheres",
+          "threats_active": "Natural mass extinctions ONLY (0 tech/Kessler)",
+          "mw_rate_per_yr": 0.0005712389641308605,
+          "share_of_bio": 0.9094700794392833,
+          "mw_5gyr_cum": 2856194.8206543024,
+          "mw_conc_1myr": 571.2389641308605,
+          "mw_conc_natural_21myr": 12240.834945661296,
+          "lightcone_conc_1myr": 447555676449.36914,
+          "em_detectable": false
+        },
+        {
+          "category": "Branch B surface-locked living plateaus",
+          "threats_active": "Nuc+AI+Nat+Resource (Kessler=0, P_esc=0)",
+          "mw_rate_per_yr": 2.5417670079933574e-05,
+          "share_of_bio": 0.040467495878770424,
+          "mw_5gyr_cum": 127088.35039966788,
+          "mw_conc_1myr": 25.417670079933576,
+          "lightcone_conc_1myr": 19914297239.334618,
+          "em_detectable": false
+        },
+        {
+          "category": "Branch A grounded living plateaus",
+          "threats_active": "Nuc+AI+Nat+Resource (+Kessler LEO lock)",
+          "mw_rate_per_yr": 3.673425720125826e-06,
+          "share_of_bio": 0.005848464462819466,
+          "mw_5gyr_cum": 18367.12860062913,
+          "mw_conc_1myr": 3.673425720125826,
+          "lightcone_conc_1myr": 2878064411.3779325,
+          "em_detectable": false
+        },
+        {
+          "category": "Branch A off-world escaped societies",
+          "threats_active": "Survived climb; C95 bounds loud L_post",
+          "mw_rate_per_yr": 2.294049929751111e-05,
+          "share_of_bio": 0.03652359000095231,
+          "mw_5gyr_cum": 114702.49648755555,
+          "mw_conc_1myr": 22.94049929751111,
+          "lightcone_conc_1myr": 17973477521.452553,
+          "em_detectable": true,
+          "max_loud_l_post_yr": 130773.09090327777
+        },
+        {
+          "category": "Anthropogenic extinction (Nuc + AI/Bio)",
+          "threats_active": "Only post-metallurgical worlds (0 below wall)",
+          "mw_rate_per_yr": 3.069244686365692e-06,
+          "share_of_bio": 0.004886547284068228,
+          "mw_5gyr_cum": 15346.223431828459,
+          "mw_conc_1myr": 0.0,
+          "lightcone_conc_1myr": 0.0,
+          "em_detectable": false
+        },
+        {
+          "category": "Natural extinction/reset during climb (VEI-8/Bolide)",
+          "threats_active": "Active during industrial race",
+          "mw_rate_per_yr": 1.7610836735526938e-06,
+          "share_of_bio": 0.002803822934106231,
+          "mw_5gyr_cum": 8805.418367763468,
+          "mw_conc_1myr": 0.0,
+          "lightcone_conc_1myr": 0.0,
+          "em_detectable": false
+        }
+      ],
+      "spacelike_t0_active_med": 21097594681.530502,
+      "lightcone_active_med": 296968120.38573235
+    },
+    "ord_baseline": {
+      "label": "Ord (2020) + Earth VEI-8/NEA, 250 yr",
+      "tot_bio_rate_per_yr": 0.0006281008875883494,
+      "categories": [
+        {
+          "category": "Pre-metallurgical / aquatic biospheres",
+          "threats_active": "Natural mass extinctions ONLY (0 tech/Kessler)",
+          "mw_rate_per_yr": 0.0005712389641308605,
+          "share_of_bio": 0.9094700794392833,
+          "mw_5gyr_cum": 2856194.8206543024,
+          "mw_conc_1myr": 571.2389641308605,
+          "mw_conc_natural_21myr": 12240.834945661296,
+          "lightcone_conc_1myr": 447555676449.36914,
+          "em_detectable": false
+        },
+        {
+          "category": "Branch B surface-locked living plateaus",
+          "threats_active": "Nuc+AI+Nat+Resource (Kessler=0, P_esc=0)",
+          "mw_rate_per_yr": 1.869596384979469e-05,
+          "share_of_bio": 0.02976586121630801,
+          "mw_5gyr_cum": 93479.81924897345,
+          "mw_conc_1myr": 18.695963849794687,
+          "lightcone_conc_1myr": 14647958688.180405,
+          "em_detectable": false
+        },
+        {
+          "category": "Branch A grounded living plateaus",
+          "threats_active": "Nuc+AI+Nat+Resource (+Kessler LEO lock)",
+          "mw_rate_per_yr": 1.008691702564557e-05,
+          "share_of_bio": 0.01605938986072,
+          "mw_5gyr_cum": 50434.58512822785,
+          "mw_conc_1myr": 10.08691702564557,
+          "lightcone_conc_1myr": 7902921992.672897,
+          "em_detectable": false
+        },
+        {
+          "category": "Branch A off-world escaped societies",
+          "threats_active": "Survived climb; C95 bounds loud L_post",
+          "mw_rate_per_yr": 1.1233429352681567e-05,
+          "share_of_bio": 0.01788475318959243,
+          "mw_5gyr_cum": 56167.146763407836,
+          "mw_conc_1myr": 11.233429352681567,
+          "lightcone_conc_1myr": 8801194226.018988,
+          "em_detectable": true,
+          "max_loud_l_post_yr": 267060.0317866298
+        },
+        {
+          "category": "Anthropogenic extinction (Nuc + AI/Bio)",
+          "threats_active": "Only post-metallurgical worlds (0 below wall)",
+          "mw_rate_per_yr": 1.6148643105781057e-05,
+          "share_of_bio": 0.02571026952021234,
+          "mw_5gyr_cum": 80743.21552890529,
+          "mw_conc_1myr": 0.0,
+          "lightcone_conc_1myr": 0.0,
+          "em_detectable": false
+        },
+        {
+          "category": "Natural extinction/reset during climb (VEI-8/Bolide)",
+          "threats_active": "Active during industrial race",
+          "mw_rate_per_yr": 6.969701235860138e-07,
+          "share_of_bio": 0.0011096467738838805,
+          "mw_5gyr_cum": 3484.850617930069,
+          "mw_conc_1myr": 0.0,
+          "lightcone_conc_1myr": 0.0,
+          "em_detectable": false
+        }
+      ],
+      "spacelike_t0_active_med": 21097594681.530502,
+      "lightcone_active_med": 296968120.38573235
+    },
+    "ord_tight_fossil": {
+      "label": "Ord + Tight Fossil Plateau + Earth Nat",
+      "tot_bio_rate_per_yr": 0.0006281008875883494,
+      "categories": [
+        {
+          "category": "Pre-metallurgical / aquatic biospheres",
+          "threats_active": "Natural mass extinctions ONLY (0 tech/Kessler)",
+          "mw_rate_per_yr": 0.0005712389641308605,
+          "share_of_bio": 0.9094700794392833,
+          "mw_5gyr_cum": 2856194.8206543024,
+          "mw_conc_1myr": 571.2389641308605,
+          "mw_conc_natural_21myr": 12240.834945661296,
+          "lightcone_conc_1myr": 447555676449.36914,
+          "em_detectable": false
+        },
+        {
+          "category": "Branch B surface-locked living plateaus",
+          "threats_active": "Nuc+AI+Nat+Resource (Kessler=0, P_esc=0)",
+          "mw_rate_per_yr": 2.292844814466858e-05,
+          "share_of_bio": 0.0365044033494435,
+          "mw_5gyr_cum": 114642.2407233429,
+          "mw_conc_1myr": 22.92844814466858,
+          "lightcone_conc_1myr": 17964035655.26151,
+          "em_detectable": false
+        },
+        {
+          "category": "Branch A grounded living plateaus",
+          "threats_active": "Nuc+AI+Nat+Resource (+Kessler LEO lock)",
+          "mw_rate_per_yr": 1.8193833092693962e-05,
+          "share_of_bio": 0.028966418376752883,
+          "mw_5gyr_cum": 90969.1654634698,
+          "mw_conc_1myr": 18.19383309269396,
+          "lightcone_conc_1myr": 14254548075.859556,
+          "em_detectable": false
+        },
+        {
+          "category": "Branch A off-world escaped societies",
+          "threats_active": "Survived climb; C95 bounds loud L_post",
+          "mw_rate_per_yr": 3.705925931758613e-06,
+          "share_of_bio": 0.005900208079609397,
+          "mw_5gyr_cum": 18529.629658793066,
+          "mw_conc_1myr": 3.705925931758613,
+          "lightcone_conc_1myr": 2903527755.2942405,
+          "em_detectable": true,
+          "max_loud_l_post_yr": 809514.2901510656
+        },
+        {
+          "category": "Anthropogenic extinction (Nuc + AI/Bio)",
+          "threats_active": "Only post-metallurgical worlds (0 below wall)",
+          "mw_rate_per_yr": 1.1535833509361432e-05,
+          "share_of_bio": 0.018366211125181362,
+          "mw_5gyr_cum": 57679.16754680716,
+          "mw_conc_1myr": 0.0,
+          "lightcone_conc_1myr": 0.0,
+          "em_detectable": false
+        },
+        {
+          "category": "Natural extinction/reset during climb (VEI-8/Bolide)",
+          "threats_active": "Active during industrial race",
+          "mw_rate_per_yr": 4.978827790063074e-07,
+          "share_of_bio": 0.0007926796297295067,
+          "mw_5gyr_cum": 2489.413895031537,
+          "mw_conc_1myr": 0.0,
+          "lightcone_conc_1myr": 0.0,
+          "em_detectable": false
+        }
+      ],
+      "spacelike_t0_active_med": 21097594681.530502,
+      "lightcone_active_med": 296968120.38573235
+    },
+    "escalating_race": {
+      "label": "Elevated Nuc+AI (5%/25%) + Earth Nat",
+      "tot_bio_rate_per_yr": 0.0006281008875883494,
+      "categories": [
+        {
+          "category": "Pre-metallurgical / aquatic biospheres",
+          "threats_active": "Natural mass extinctions ONLY (0 tech/Kessler)",
+          "mw_rate_per_yr": 0.0005712389641308605,
+          "share_of_bio": 0.9094700794392833,
+          "mw_5gyr_cum": 2856194.8206543024,
+          "mw_conc_1myr": 571.2389641308605,
+          "mw_conc_natural_21myr": 12240.834945661296,
+          "lightcone_conc_1myr": 447555676449.36914,
+          "em_detectable": false
+        },
+        {
+          "category": "Branch B surface-locked living plateaus",
+          "threats_active": "Nuc+AI+Nat+Resource (Kessler=0, P_esc=0)",
+          "mw_rate_per_yr": 1.4563532225667737e-05,
+          "share_of_bio": 0.023186613032160717,
+          "mw_5gyr_cum": 72817.66112833869,
+          "mw_conc_1myr": 14.563532225667737,
+          "lightcone_conc_1myr": 11410271228.028059,
+          "em_detectable": false
+        },
+        {
+          "category": "Branch A grounded living plateaus",
+          "threats_active": "Nuc+AI+Nat+Resource (+Kessler LEO lock)",
+          "mw_rate_per_yr": 1.1691379165338726e-05,
+          "share_of_bio": 0.018613855506921573,
+          "mw_5gyr_cum": 58456.89582669363,
+          "mw_conc_1myr": 11.691379165338725,
+          "lightcone_conc_1myr": 9159989845.809175,
+          "em_detectable": false
+        },
+        {
+          "category": "Branch A off-world escaped societies",
+          "threats_active": "Survived climb; C95 bounds loud L_post",
+          "mw_rate_per_yr": 3.43089041600214e-06,
+          "share_of_bio": 0.005462323782370944,
+          "mw_5gyr_cum": 17154.4520800107,
+          "mw_conc_1myr": 3.43089041600214,
+          "lightcone_conc_1myr": 2688042268.4292536,
+          "em_detectable": true,
+          "max_loud_l_post_yr": 874408.575105632
+        },
+        {
+          "category": "Anthropogenic extinction (Nuc + AI/Bio)",
+          "threats_active": "Only post-metallurgical worlds (0 below wall)",
+          "mw_rate_per_yr": 2.669930466030167e-05,
+          "share_of_bio": 0.04250798747127405,
+          "mw_5gyr_cum": 133496.52330150834,
+          "mw_conc_1myr": 0.0,
+          "lightcone_conc_1myr": 0.0,
+          "em_detectable": false
+        },
+        {
+          "category": "Natural extinction/reset during climb (VEI-8/Bolide)",
+          "threats_active": "Active during industrial race",
+          "mw_rate_per_yr": 4.768169901786207e-07,
+          "share_of_bio": 0.0007591407679893639,
+          "mw_5gyr_cum": 2384.0849508931037,
+          "mw_conc_1myr": 0.0,
+          "lightcone_conc_1myr": 0.0,
+          "em_detectable": false
+        }
+      ],
+      "spacelike_t0_active_med": 21097594681.530502,
+      "lightcone_active_med": 296968120.38573235
+    },
+    "quiet_plateau": {
+      "label": "Decarbonized/Resource Equilibrium",
+      "tot_bio_rate_per_yr": 0.0006281008875883493,
+      "categories": [
+        {
+          "category": "Pre-metallurgical / aquatic biospheres",
+          "threats_active": "Natural mass extinctions ONLY (0 tech/Kessler)",
+          "mw_rate_per_yr": 0.0005712389641308605,
+          "share_of_bio": 0.9094700794392835,
+          "mw_5gyr_cum": 2856194.8206543024,
+          "mw_conc_1myr": 571.2389641308605,
+          "mw_conc_natural_21myr": 12240.834945661296,
+          "lightcone_conc_1myr": 447555676449.36914,
+          "em_detectable": false
+        },
+        {
+          "category": "Branch B surface-locked living plateaus",
+          "threats_active": "Nuc+AI+Nat+Resource (Kessler=0, P_esc=0)",
+          "mw_rate_per_yr": 2.8059165620364974e-05,
+          "share_of_bio": 0.04467302335473637,
+          "mw_5gyr_cum": 140295.82810182488,
+          "mw_conc_1myr": 28.059165620364976,
+          "lightcone_conc_1myr": 21983862513.535595,
+          "em_detectable": false
+        },
+        {
+          "category": "Branch A grounded living plateaus",
+          "threats_active": "Nuc+AI+Nat+Resource (+Kessler LEO lock)",
+          "mw_rate_per_yr": 2.433195287473199e-05,
+          "share_of_bio": 0.03873892451920701,
+          "mw_5gyr_cum": 121659.76437365996,
+          "mw_conc_1myr": 24.33195287473199,
+          "lightcone_conc_1myr": 19063656914.14945,
+          "em_detectable": false
+        },
+        {
+          "category": "Branch A off-world escaped societies",
+          "threats_active": "Survived climb; C95 bounds loud L_post",
+          "mw_rate_per_yr": 1.5227519497880565e-06,
+          "share_of_bio": 0.002424374777808071,
+          "mw_5gyr_cum": 7613.759748940282,
+          "mw_conc_1myr": 1.5227519497880566,
+          "lightcone_conc_1myr": 1193049357.1791198,
+          "em_detectable": true,
+          "max_loud_l_post_yr": 1970117.326342977
+        },
+        {
+          "category": "Anthropogenic extinction (Nuc + AI/Bio)",
+          "threats_active": "Only post-metallurgical worlds (0 below wall)",
+          "mw_rate_per_yr": 2.472313920193905e-06,
+          "share_of_bio": 0.003936173263003305,
+          "mw_5gyr_cum": 12361.569600969526,
+          "mw_conc_1myr": 0.0,
+          "lightcone_conc_1myr": 0.0,
+          "em_detectable": false
+        },
+        {
+          "category": "Natural extinction/reset during climb (VEI-8/Bolide)",
+          "threats_active": "Active during industrial race",
+          "mw_rate_per_yr": 4.7573909240997786e-07,
+          "share_of_bio": 0.0007574246459619274,
+          "mw_5gyr_cum": 2378.695462049889,
+          "mw_conc_1myr": 0.0,
+          "lightcone_conc_1myr": 0.0,
+          "em_detectable": false
+        }
+      ],
+      "spacelike_t0_active_med": 21097594681.530502,
+      "lightcone_active_med": 296968120.38573235
+    },
+    "heavy_gravity_climb": {
+      "label": "Ord + High-Delta-v Slow Climb (800 yr)",
+      "tot_bio_rate_per_yr": 0.0006281008875883494,
+      "categories": [
+        {
+          "category": "Pre-metallurgical / aquatic biospheres",
+          "threats_active": "Natural mass extinctions ONLY (0 tech/Kessler)",
+          "mw_rate_per_yr": 0.0005712389641308605,
+          "share_of_bio": 0.9094700794392833,
+          "mw_5gyr_cum": 2856194.8206543024,
+          "mw_conc_1myr": 571.2389641308605,
+          "mw_conc_natural_21myr": 12240.834945661296,
+          "lightcone_conc_1myr": 447555676449.36914,
+          "em_detectable": false
+        },
+        {
+          "category": "Branch B surface-locked living plateaus",
+          "threats_active": "Nuc+AI+Nat+Resource (Kessler=0, P_esc=0)",
+          "mw_rate_per_yr": 2.170029334714327e-05,
+          "share_of_bio": 0.03454905696832164,
+          "mw_5gyr_cum": 108501.46673571636,
+          "mw_conc_1myr": 21.70029334714327,
+          "lightcone_conc_1myr": 17001797982.928886,
+          "em_detectable": false
+        },
+        {
+          "category": "Branch A grounded living plateaus",
+          "threats_active": "Nuc+AI+Nat+Resource (+Kessler LEO lock)",
+          "mw_rate_per_yr": 1.889325226648415e-05,
+          "share_of_bio": 0.03007996428571613,
+          "mw_5gyr_cum": 94466.26133242075,
+          "mw_conc_1myr": 18.89325226648415,
+          "lightcone_conc_1myr": 14802530691.022371,
+          "em_detectable": false
+        },
+        {
+          "category": "Branch A off-world escaped societies",
+          "threats_active": "Survived climb; C95 bounds loud L_post",
+          "mw_rate_per_yr": 1.4196390228777896e-06,
+          "share_of_bio": 0.0022602085921715905,
+          "mw_5gyr_cum": 7098.195114388948,
+          "mw_conc_1myr": 1.4196390228777895,
+          "lightcone_conc_1myr": 1112262193.3969464,
+          "em_detectable": true,
+          "max_loud_l_post_yr": 2113213.254675556
+        },
+        {
+          "category": "Anthropogenic extinction (Nuc + AI/Bio)",
+          "threats_active": "Only post-metallurgical worlds (0 below wall)",
+          "mw_rate_per_yr": 1.4234387346196421e-05,
+          "share_of_bio": 0.022662581167255866,
+          "mw_5gyr_cum": 71171.93673098211,
+          "mw_conc_1myr": 0.0,
+          "lightcone_conc_1myr": 0.0,
+          "em_detectable": false
+        },
+        {
+          "category": "Natural extinction/reset during climb (VEI-8/Bolide)",
+          "threats_active": "Active during industrial race",
+          "mw_rate_per_yr": 6.143514747872599e-07,
+          "share_of_bio": 0.000978109547251427,
+          "mw_5gyr_cum": 3071.7573739362992,
+          "mw_conc_1myr": 0.0,
+          "lightcone_conc_1myr": 0.0,
+          "em_detectable": false
+        }
+      ],
+      "spacelike_t0_active_med": 21097594681.530502,
+      "lightcone_active_med": 296968120.38573235
+    },
+    "active_debris_volcanic": {
+      "label": "Active Debris/Super-Volc (10x Earth Nat)",
+      "tot_bio_rate_per_yr": 0.0006281008875883494,
+      "categories": [
+        {
+          "category": "Pre-metallurgical / aquatic biospheres",
+          "threats_active": "Natural mass extinctions ONLY (0 tech/Kessler)",
+          "mw_rate_per_yr": 0.0005712389641308605,
+          "share_of_bio": 0.9094700794392833,
+          "mw_5gyr_cum": 2856194.8206543024,
+          "mw_conc_1myr": 571.2389641308605,
+          "mw_conc_natural_21myr": 12240.834945661296,
+          "lightcone_conc_1myr": 447555676449.36914,
+          "em_detectable": false
+        },
+        {
+          "category": "Branch B surface-locked living plateaus",
+          "threats_active": "Nuc+AI+Nat+Resource (Kessler=0, P_esc=0)",
+          "mw_rate_per_yr": 1.9732413798581114e-05,
+          "share_of_bio": 0.03141599413168403,
+          "mw_5gyr_cum": 98662.06899290557,
+          "mw_conc_1myr": 19.732413798581113,
+          "lightcone_conc_1myr": 15459998984.907711,
+          "em_detectable": false
+        },
+        {
+          "category": "Branch A grounded living plateaus",
+          "threats_active": "Nuc+AI+Nat+Resource (+Kessler LEO lock)",
+          "mw_rate_per_yr": 1.619696404297566e-05,
+          "share_of_bio": 0.025787201328699563,
+          "mw_5gyr_cum": 80984.8202148783,
+          "mw_conc_1myr": 16.196964042975658,
+          "lightcone_conc_1myr": 12690036313.803438,
+          "em_detectable": false
+        },
+        {
+          "category": "Branch A off-world escaped societies",
+          "threats_active": "Survived climb; C95 bounds loud L_post",
+          "mw_rate_per_yr": 2.8960491018097872e-06,
+          "share_of_bio": 0.004610802434827678,
+          "mw_5gyr_cum": 14480.245509048937,
+          "mw_conc_1myr": 2.8960491018097874,
+          "lightcone_conc_1myr": 2269003510.2264915,
+          "em_detectable": true,
+          "max_loud_l_post_yr": 1035894.0385800959
+        },
+        {
+          "category": "Anthropogenic extinction (Nuc + AI/Bio)",
+          "threats_active": "Only post-metallurgical worlds (0 below wall)",
+          "mw_rate_per_yr": 1.2598866976844606e-05,
+          "share_of_bio": 0.020058667685089737,
+          "mw_5gyr_cum": 62994.33488422303,
+          "mw_conc_1myr": 0.0,
+          "lightcone_conc_1myr": 0.0,
+          "em_detectable": false
+        },
+        {
+          "category": "Natural extinction/reset during climb (VEI-8/Bolide)",
+          "threats_active": "Active during industrial race",
+          "mw_rate_per_yr": 5.437629537277723e-06,
+          "share_of_bio": 0.00865725498041564,
+          "mw_5gyr_cum": 27188.147686388613,
+          "mw_conc_1myr": 0.0,
+          "lightcone_conc_1myr": 0.0,
+          "em_detectable": false
+        }
+      ],
+      "spacelike_t0_active_med": 21097594681.530502,
+      "lightcone_active_med": 296968120.38573235
+    },
+    "kessler_flare_congested": {
+      "label": "Ord + Kepler Superflare + Kessler LEO Lock",
+      "tot_bio_rate_per_yr": 0.0006281008875883493,
+      "categories": [
+        {
+          "category": "Pre-metallurgical / aquatic biospheres",
+          "threats_active": "Natural mass extinctions ONLY (0 tech/Kessler)",
+          "mw_rate_per_yr": 0.0005712389641308605,
+          "share_of_bio": 0.9094700794392835,
+          "mw_5gyr_cum": 2856194.8206543024,
+          "mw_conc_1myr": 571.2389641308605,
+          "mw_conc_natural_21myr": 12240.834945661296,
+          "lightcone_conc_1myr": 447555676449.36914,
+          "em_detectable": false
+        },
+        {
+          "category": "Branch B surface-locked living plateaus",
+          "threats_active": "Nuc+AI+Nat+Resource (Kessler=0, P_esc=0)",
+          "mw_rate_per_yr": 2.1700293347143267e-05,
+          "share_of_bio": 0.03454905696832164,
+          "mw_5gyr_cum": 108501.46673571634,
+          "mw_conc_1myr": 21.700293347143266,
+          "lightcone_conc_1myr": 17001797982.928883,
+          "em_detectable": false
+        },
+        {
+          "category": "Branch A grounded living plateaus",
+          "threats_active": "Nuc+AI+Nat+Resource (+Kessler LEO lock)",
+          "mw_rate_per_yr": 2.158685190139612e-05,
+          "share_of_bio": 0.03436844673835888,
+          "mw_5gyr_cum": 107934.2595069806,
+          "mw_conc_1myr": 21.58685190139612,
+          "lightcone_conc_1myr": 16912918606.386341,
+          "em_detectable": false
+        },
+        {
+          "category": "Branch A off-world escaped societies",
+          "threats_active": "Survived climb; C95 bounds loud L_post",
+          "mw_rate_per_yr": 1.3299587136102358e-06,
+          "share_of_bio": 0.0021174284894210763,
+          "mw_5gyr_cum": 6649.793568051179,
+          "mw_conc_1myr": 1.3299587136102358,
+          "lightcone_conc_1myr": 1041999249.1674733,
+          "em_detectable": true,
+          "max_loud_l_post_yr": 2255709.120365367
+        },
+        {
+          "category": "Anthropogenic extinction (Nuc + AI/Bio)",
+          "threats_active": "Only post-metallurgical worlds (0 below wall)",
+          "mw_rate_per_yr": 1.1738202535733593e-05,
+          "share_of_bio": 0.018688403037931522,
+          "mw_5gyr_cum": 58691.01267866797,
+          "mw_conc_1myr": 0.0,
+          "lightcone_conc_1myr": 0.0,
+          "em_detectable": false
+        },
+        {
+          "category": "Natural extinction/reset during climb (VEI-8/Bolide)",
+          "threats_active": "Active during industrial race",
+          "mw_rate_per_yr": 5.066169596056724e-07,
+          "share_of_bio": 0.0008065853266835437,
+          "mw_5gyr_cum": 2533.084798028362,
+          "mw_conc_1myr": 0.0,
+          "lightcone_conc_1myr": 0.0,
+          "em_detectable": false
+        }
+      ],
+      "spacelike_t0_active_med": 21097594681.530502,
+      "lightcone_active_med": 296968120.38573235
+    }
+  }
+}
