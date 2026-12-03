@@ -912,15 +912,16 @@ def _eval_competing_risk_regime(
     t_esc_yr: float,
     n_dot_b: float,
     n_dot_a: float,
+    lam_nat_yr: float = 0.0,
     k_stages: int = 4,
     t_spring_yr: float = 5.0e9,
     l_plat_yr: float = 1.0e6,
     c95: float = 3.00,
 ) -> dict:
-    """Solve Erlang-k sequential escape racing against Poisson extinction & resource plateau."""
+    """Solve Erlang-k sequential escape racing against nuclear/AI, natural reset, & resource plateau."""
     lam_nuc = -math.log(max(1.0 - p_nuc_100, 1.0e-12)) / 100.0
     lam_ai = -math.log(max(1.0 - p_ai_bio_100, 1.0e-12)) / 100.0
-    lam_ext = lam_nuc + lam_ai
+    lam_ext = lam_nuc + lam_ai + lam_nat_yr
     lam_res = 1.0 / tau_res_yr
     lam_stop = lam_ext + lam_res
     stage_rate = float(k_stages) / t_esc_yr
@@ -931,7 +932,7 @@ def _eval_competing_risk_regime(
     p_plat_a = (lam_res / lam_stop) * p_stop_a
     tau_prec_a_yr = p_stop_a / lam_stop  # exact E[min(T_esc, T_stop)] identity
 
-    # Surface-locked Branch B worlds (SSTO-impossible): zero escape branch, race extinction vs plateau
+    # Surface-locked Branch B worlds (SSTO-impossible): zero escape branch, race extinction+nat vs plateau
     n_dot_surf = max(0.0, n_dot_b - n_dot_a)
     p_plat_surf = lam_res / lam_stop
     p_ext_surf = lam_ext / lam_stop
@@ -948,6 +949,8 @@ def _eval_competing_risk_regime(
         "label": label,
         "p_nuc_100": p_nuc_100,
         "p_ai_bio_100": p_ai_bio_100,
+        "p_nat_100": 1.0 - math.exp(-lam_nat_yr * 100.0),
+        "lam_nat_yr": lam_nat_yr,
         "lam_ext_per_yr": lam_ext,
         "lam_res_per_yr": lam_res,
         "tau_res_yr": tau_res_yr,
@@ -972,10 +975,10 @@ def competing_risks_surviving_worlds(joint: dict | None = None) -> dict:
     """Non-naive competing-risks survival matrix grounded on N=1 priors & conditioned rates.
 
     Explicitly separates measured Galactic/exoplanetary throughput (from our C_95-conditioned
-    posterior) from subjective N=1 Earth/Ord(2020)/fossil R/P hazard benchmarks. Solves an
-    Erlang-k (k=4 sequential infrastructure milestones) orbital-escape race competing against
-    nuclear/AI existential hazards and non-extinct resource-plateau arrest, partitioning
-    Branch A launchable worlds from SSTO-blocked Branch B surface-locked worlds.
+    posterior) from subjective N=1 Earth/Ord(2020)/fossil R/P and geophysical reset benchmarks:
+      - VEI-8 supereruptions: 1/100 kyr (Mason+2004) to 1/17 kyr bias-corrected (Rougier+2018)
+      - 1-km NEA climate-disruption impact: 1/600 kyr (Chapman & Morrison 1994)
+      - Mass extinction (10-km bolide ~1/75 Myr + LIP flood basalts ~1/30 Myr)
     """
     jp = joint if joint is not None else hypothesis_joint_posterior()
     n_dot_b_med = jp["conditioned_null_c95"]["n_dot_b_p16_50_84"][1]
@@ -983,42 +986,66 @@ def competing_risks_surviving_worlds(joint: dict | None = None) -> dict:
     n_dot_b_p16 = jp["conditioned_null_c95"]["n_dot_b_p16_50_84"][0]
     n_dot_a_p16 = jp["conditioned_null_c95"]["n_dot_a_p16_50_84"][0]
 
-    # (key, label, p_nuc_100, p_ai_bio_100 [1-(1-p_AI)(1-p_bio)], tau_res_yr, t_esc_yr)
+    lam_vei8_mason = 1.0 / 100000.0
+    lam_vei8_rougier = 1.0 / 17000.0
+    lam_ast_1km = 1.0 / 600000.0
+    lam_ast_10km = 1.0 / 75.0e6
+    lam_lip_basalt = 1.0 / 30.0e6
+    lam_mass_ext = lam_ast_10km + lam_lip_basalt
+    lam_nat_low = lam_vei8_mason + lam_ast_1km + lam_mass_ext
+    lam_nat_earth = lam_vei8_rougier + lam_ast_1km + lam_mass_ext  # ~6.05e-5 /yr (~0.60%/cty)
+
+    # (key, label, p_nuc_100, p_ai_bio_100, tau_res_yr, t_esc_yr, lam_nat_yr)
     specs = [
-        ("benign_fast", "Benign Hazards, Fast Escape (control)", 0.002, 0.010, 1000.0, 150.0),
-        ("ord_baseline", "Ord (2020) Precipice, 250 yr Climb", 0.010, 0.130, 400.0, 250.0),
-        ("ord_tight_fossil", "Ord Hazards + Tight Fossil/Ore Plateau", 0.010, 0.130, 200.0, 400.0),
-        ("escalating_race", "Elevated Nuclear + AI Race (5%/25%/cty)", 0.050, 0.250, 300.0, 400.0),
-        ("quiet_plateau", "Decarbonized/Resource Equilibrium", 0.005, 0.030, 150.0, 600.0),
-        ("heavy_gravity_climb", "Ord Hazards + High-Delta-v Slow Climb", 0.010, 0.130, 250.0, 800.0),
+        ("benign_fast", "Benign Hazards, Fast Escape (control)", 0.002, 0.010, 1000.0, 150.0, lam_nat_earth),
+        ("ord_baseline", "Ord (2020) + Earth VEI-8/NEA, 250 yr", 0.010, 0.130, 400.0, 250.0, lam_nat_earth),
+        ("ord_tight_fossil", "Ord + Tight Fossil Plateau + Earth Nat", 0.010, 0.130, 200.0, 400.0, lam_nat_earth),
+        ("escalating_race", "Elevated Nuc+AI (5%/25%) + Earth Nat", 0.050, 0.250, 300.0, 400.0, lam_nat_earth),
+        ("quiet_plateau", "Decarbonized/Resource Equilibrium", 0.005, 0.030, 150.0, 600.0, lam_nat_earth),
+        ("heavy_gravity_climb", "Ord + High-Delta-v Slow Climb (800 yr)", 0.010, 0.130, 250.0, 800.0, lam_nat_earth),
+        ("active_debris_volcanic", "Active Debris/Super-Volc (10x Earth Nat)", 0.010, 0.130, 250.0, 500.0, 10.0 * lam_nat_earth),
     ]
 
     regimes_med = [
-        _eval_competing_risk_regime(k, lbl, pn, pa, tr, te, n_dot_b_med, n_dot_a_med)
-        for k, lbl, pn, pa, tr, te in specs
+        _eval_competing_risk_regime(k, lbl, pn, pa, tr, te, n_dot_b_med, n_dot_a_med, lam_nat_yr=ln)
+        for k, lbl, pn, pa, tr, te, ln in specs
     ]
     regimes_p16 = [
-        _eval_competing_risk_regime(k, lbl, pn, pa, tr, te, n_dot_b_p16, n_dot_a_p16)
-        for k, lbl, pn, pa, tr, te in specs
+        _eval_competing_risk_regime(k, lbl, pn, pa, tr, te, n_dot_b_p16, n_dot_a_p16, lam_nat_yr=ln)
+        for k, lbl, pn, pa, tr, te, ln in specs
     ]
 
     # Sensitivity grid over T_esc (100..1000 yr) across k=1 (memoryless) vs k=4 (multi-milestone)
     t_esc_sweep_yr = [100.0, 150.0, 250.0, 400.0, 600.0, 800.0, 1000.0]
     sweep = {}
-    for s_key, pn, pa, tr in (
-        ("benign", 0.002, 0.010, 1000.0),
-        ("ord_moderate", 0.010, 0.130, 400.0),
-        ("ord_tight_res", 0.010, 0.130, 200.0),
-        ("elevated_race", 0.050, 0.250, 300.0),
+    for s_key, pn, pa, tr, ln in (
+        ("benign", 0.002, 0.010, 1000.0, lam_nat_earth),
+        ("ord_moderate", 0.010, 0.130, 400.0, lam_nat_earth),
+        ("ord_tight_res", 0.010, 0.130, 200.0, lam_nat_earth),
+        ("elevated_race", 0.050, 0.250, 300.0, lam_nat_earth),
+        ("active_nat_10x", 0.010, 0.130, 250.0, 10.0 * lam_nat_earth),
     ):
         sweep[s_key] = [
             {
                 "t_esc_yr": te,
-                "k4": _eval_competing_risk_regime(s_key, s_key, pn, pa, tr, te, n_dot_b_med, n_dot_a_med, k_stages=4),
-                "k1": _eval_competing_risk_regime(s_key, s_key, pn, pa, tr, te, n_dot_b_med, n_dot_a_med, k_stages=1),
+                "k4": _eval_competing_risk_regime(s_key, s_key, pn, pa, tr, te, n_dot_b_med, n_dot_a_med, lam_nat_yr=ln, k_stages=4),
+                "k1": _eval_competing_risk_regime(s_key, s_key, pn, pa, tr, te, n_dot_b_med, n_dot_a_med, lam_nat_yr=ln, k_stages=1),
             }
             for te in t_esc_sweep_yr
         ]
+
+    nat_horizons = {
+        "lam_nat_mason_yr": lam_nat_low,
+        "lam_nat_rougier_yr": lam_nat_earth,
+        "lam_mass_ext_10km_lip_yr": lam_mass_ext,
+        "mass_ext_mean_interval_myr": (1.0 / lam_mass_ext) / 1.0e6,
+        "prob_hit_250yr_rougier": 1.0 - math.exp(-lam_nat_earth * 250.0),
+        "prob_hit_800yr_rougier": 1.0 - math.exp(-lam_nat_earth * 800.0),
+        "expected_hits_1myr_mason": lam_nat_low * 1.0e6,
+        "expected_hits_1myr_rougier": lam_nat_earth * 1.0e6,
+        "prob_ge1_hit_1myr_mason": 1.0 - math.exp(-lam_nat_low * 1.0e6),
+        "expected_mass_ext_100myr": lam_mass_ext * 100.0e6,
+    }
 
     return {
         "n_dot_b_med": n_dot_b_med,
@@ -1031,6 +1058,7 @@ def competing_risks_surviving_worlds(joint: dict | None = None) -> dict:
         "regimes_median": regimes_med,
         "regimes_rare_p16": regimes_p16,
         "t_esc_sweep": sweep,
+        "natural_geological_reset_horizons": nat_horizons,
     }
 
 

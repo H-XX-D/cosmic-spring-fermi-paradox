@@ -1,18 +1,19 @@
 \begin{table*}[t]
 \centering
-\caption{Non-Naive Competing-Risks Survival Matrix Across $N=1$ Existential/Resource Benchmarks: Erlang-$k$ ($k=4$) Orbital Escape ($T_{\mathrm{esc}}$) Racing Nuclear, AI/Biotech, and Non-Extinct Resource-Plateau Hazards ($\tau_{\mathrm{res}}$) Under $C_{95}$-Conditioned Throughput ($\dot{N}_B = 6.68\times 10^{-5}\text{ yr}^{-1}$, $\dot{N}_A = 3.18\times 10^{-5}\text{ yr}^{-1}$; parentheses show 16th-pct rare-origin branch $\dot{N}_B = 6.48\times 10^{-6}\text{ yr}^{-1}$).}
+\caption{Non-Naive Competing-Risks Survival Matrix Across $N=1$ Existential, Geological, and Resource Benchmarks: Erlang-$k$ ($k=4$) Orbital Escape ($T_{\mathrm{esc}}$) Racing Nuclear, AI/Biotech, Asteroid/Volcanic ($p_{\mathrm{nat},100}$ from VEI-8 \cite{Rougier2018} + 1-km NEA \cite{Chapman1994}), and Non-Extinct Resource-Plateau Hazards ($\tau_{\mathrm{res}}$) Under $C_{95}$-Conditioned Throughput ($\dot{N}_B = 6.68\times 10^{-5}\text{ yr}^{-1}$, $\dot{N}_A = 3.18\times 10^{-5}\text{ yr}^{-1}$; parentheses show 16th-pct rare-origin branch $\dot{N}_B = 6.48\times 10^{-6}\text{ yr}^{-1}$).}
 \label{tab:surviving_worlds}
 \resizebox{\textwidth}{!}{%
 \begin{tabular}{lcccccrr}
 \hline\hline
-Scenario ($N=1$ / Literature Priors) & $p_{\mathrm{nuc}},\,p_{\mathrm{AI+bio}}$ (/cty) & $\tau_{\mathrm{res}},\,T_{\mathrm{esc}}$ (yr) & Branch~A ($P_{\mathrm{esc}} / P_{\mathrm{plat}} / P_{\mathrm{ext}}$) & $\tau_{\mathrm{prec}}$ (yr) & Quiet Living ($L_{\mathrm{plat}}=1\text{ Myr}$) & 5-Gyr Quiet / Escaped & $(\eta_{\mathrm{leak}} f_{\mathrm{det}} L_{\mathrm{post}})_{\max}$ \\
+Scenario ($N=1$ / Literature Priors) & $p_{\mathrm{nuc}} / p_{\mathrm{AI+bio}} / p_{\mathrm{nat}}$ (/cty) & $\tau_{\mathrm{res}},\,T_{\mathrm{esc}}$ (yr) & Branch~A ($P_{\mathrm{esc}} / P_{\mathrm{plat}} / P_{\mathrm{ext+nat}}$) & $\tau_{\mathrm{prec}}$ (yr) & Quiet Living ($L_{\mathrm{plat}}=1\text{ Myr}$) & 5-Gyr Quiet / Escaped & $(\eta_{\mathrm{leak}} f_{\mathrm{det}} L_{\mathrm{post}})_{\max}$ \\
 \hline
-Benign Hazards, Fast Escape (control) & 0.2\% / 1.0\% & 1000 / 150 & 84.8\% / 13.5\% / 1.6\% & 135 & 35.6 (3.5) & 178k / 134.8k (12.8k) & 111 kyr (1.2 Myr) \\
-Ord (2020) Precipice, 250 yr Climb & 1.0\% / 13.0\% & 400 / 250 & 41.0\% / 36.9\% / 22.1\% & 148 & 33.7 (3.3) & 168k / 65.2k (6.2k) & 230 kyr (2.4 Myr) \\
-Ord Hazards + Tight Fossil/Ore Plateau & 1.0\% / 13.0\% & 200 / 400 & 13.5\% / 66.6\% / 19.9\% & 133 & 48.2 (4.7) & 241k / 21.5k (2.0k) & 699 kyr (7.3 Myr) \\
-Elevated Nuclear + AI Race (5\%/25\%/cty) & 5.0\% / 25.0\% & 300 / 400 & 12.8\% / 43.2\% / 44.0\% & 130 & 31.1 (3.0) & 156k / 20.3k (1.9k) & 738 kyr (7.8 Myr) \\
-Decarbonized/Resource Equilibrium & 0.5\% / 3.0\% & 150 / 600 & 5.6\% / 89.6\% / 4.8\% & 134 & 61.8 (6.0) & 309k / 8.9k (0.8k) & 1.7 Myr (17.6 Myr) \\
-Ord Hazards + High-$\Delta v$ Slow Climb & 1.0\% / 13.0\% & 250 / 800 & 5.2\% / 69.1\% / 25.8\% & 173 & 47.5 (4.6) & 237k / 8.2k (0.8k) & 1.8 Myr (19.3 Myr) \\
+Benign Hazards, Fast Escape (control) & 0.2\% / 1.0\% / 0.6\% & 1000 / 150 & 84.1\% / 13.5\% / 2.4\% & 135 & 34.0 (3.3) & 170k / 133.6k (12.7k) & 112 kyr (1.2 Myr) \\
+Ord (2020) + Earth VEI-8/NEA, 250 yr & 1.0\% / 13.0\% / 0.6\% & 400 / 250 & 40.5\% / 36.7\% / 22.8\% & 147 & 33.3 (3.2) & 166k / 64.4k (6.1k) & 233 kyr (2.5 Myr) \\
+Ord + Tight Fossil Plateau + Earth Nat & 1.0\% / 13.0\% / 0.6\% & 200 / 400 & 13.3\% / 66.1\% / 20.5\% & 132 & 47.8 (4.6) & 239k / 21.2k (2.0k) & 709 kyr (7.5 Myr) \\
+Elevated Nuc+AI (5\%/25\%) + Earth Nat & 5.0\% / 25.0\% / 0.6\% & 300 / 400 & 12.6\% / 42.9\% / 44.5\% & 129 & 30.9 (3.0) & 154k / 20.0k (1.9k) & 749 kyr (7.9 Myr) \\
+Decarbonized/Resource Equilibrium & 0.5\% / 3.0\% / 0.6\% & 150 / 600 & 5.5\% / 88.9\% / 5.5\% & 133 & 61.3 (5.9) & 306k / 8.8k (0.8k) & 1.7 Myr (18.0 Myr) \\
+Ord + High-$\Delta v$ Slow Climb (800 yr) & 1.0\% / 13.0\% / 0.6\% & 250 / 800 & 5.0\% / 68.4\% / 26.6\% & 171 & 47.0 (4.6) & 235k / 8.0k (0.8k) & 1.9 Myr (19.7 Myr) \\
+Active Debris/Super-Volc (10x Earth Nat) & 1.0\% / 13.0\% / 5.9\% & 250 / 500 & 10.4\% / 58.8\% / 30.8\% & 147 & 41.7 (4.0) & 208k / 16.5k (1.6k) & 911 kyr (9.6 Myr) \\
 \hline\hline
 \end{tabular}}
 \end{table*}

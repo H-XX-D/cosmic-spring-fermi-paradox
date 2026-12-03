@@ -296,11 +296,11 @@ def run_checks() -> bool:
     )
     passes += 1
 
-    # 15. Non-Naive Competing-Risks Surviving Worlds Verification
+    # 15. Non-Naive Competing-Risks Surviving Worlds & Geological/Impact Reset Verification
     total += 1
     sw = ob["surviving_worlds"]
     regs = sw["regimes_median"]
-    assert len(regs) == 6
+    assert len(regs) == 7
     for rm in regs:
         assert math.isclose(rm["p_esc_a"] + rm["p_plat_a"] + rm["p_ext_a"], 1.0, rel_tol=1e-9)
         assert math.isclose(rm["p_plat_surf"] + rm["p_ext_surf"], 1.0, rel_tol=1e-9)
@@ -309,17 +309,19 @@ def run_checks() -> bool:
         assert rm["n_conc_quiet_plat_1myr"] > 25.0
     by_key = {r["key"]: r for r in regs}
     assert by_key["benign_fast"]["p_esc_a"] > by_key["ord_baseline"]["p_esc_a"] > by_key["ord_tight_fossil"]["p_esc_a"] > by_key["heavy_gravity_climb"]["p_esc_a"]
+    assert by_key["active_debris_volcanic"]["p_nat_100"] > 0.05 and by_key["active_debris_volcanic"]["p_esc_a"] < 0.12
     assert by_key["quiet_plateau"]["p_plat_a"] > 0.70 and by_key["escalating_race"]["p_ext_a"] > 0.40
+    nh = sw["natural_geological_reset_horizons"]
+    assert nh["prob_hit_250yr_rougier"] < 0.02 and nh["expected_hits_1myr_mason"] > 10.0
+    assert nh["expected_hits_1myr_rougier"] > 50.0 and 20.0 < nh["mass_ext_mean_interval_myr"] < 25.0
     # Verify k=4 sequential escape stays strictly below k=1 memoryless escape under positive stop hazard
     for pt in sw["t_esc_sweep"]["ord_moderate"]:
         assert pt["k4"]["p_esc_a"] < pt["k1"]["p_esc_a"]
     print(
-        f"  [ok] [SURVIVING WORLDS] Ord250 P_esc={by_key['ord_baseline']['p_esc_a']*100:.1f}% "
-        f"(Quiet1Myr={by_key['ord_baseline']['n_conc_quiet_plat_1myr']:.1f}); "
-        f"HeavyGrav800 P_esc={by_key['heavy_gravity_climb']['p_esc_a']*100:.2f}% "
-        f"(Quiet1Myr={by_key['heavy_gravity_climb']['n_conc_quiet_plat_1myr']:.1f}, "
-        f"MaxLoud={by_key['heavy_gravity_climb']['max_post_escape_leakage_yr_at_c95']/1e6:.2f}Myr); "
-        f"QuietEq P_plat={by_key['quiet_plateau']['p_plat_a']*100:.1f}%: PASS"
+        f"  [ok] [SURVIVING WORLDS & NAT RESETS] Ord250 P_esc={by_key['ord_baseline']['p_esc_a']*100:.1f}%; "
+        f"HeavyGrav800 P_esc={by_key['heavy_gravity_climb']['p_esc_a']*100:.2f}% (MaxLoud={by_key['heavy_gravity_climb']['max_post_escape_leakage_yr_at_c95']/1e6:.2f}Myr); "
+        f"10xAstVolc P_esc={by_key['active_debris_volcanic']['p_esc_a']*100:.2f}%; "
+        f"VEI-8/1km hits/Myr={nh['expected_hits_1myr_mason']:.1f}--{nh['expected_hits_1myr_rougier']:.1f}: PASS"
     )
     passes += 1
 
