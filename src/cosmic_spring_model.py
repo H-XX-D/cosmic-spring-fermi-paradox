@@ -842,6 +842,67 @@ def hypothesis_joint_posterior(n_samples: int = 25000, seed: int = 42) -> dict:
     }
 
 
+def physical_extension_bounds(joint: dict | None = None) -> dict:
+    """Quantify extended physical bounds beyond the baseline empirical catalogs.
+
+    Covers: (1) crustal industrial ore/fossil cycle budget inside stellar HZ windows;
+    (2) exomoon empirical absence in Kepler/NASA transit catalogs + nested gravity well;
+    (3) 0.9c relativistic kinetic energy and ISM proton impact vs 0.01c intra-disk transit;
+    (4) Milky-Way-to-observable-universe scaling consistent with C_95=3.00 and G-HAT.
+    """
+    jp = joint if joint is not None else hypothesis_joint_posterior()
+    tau_ms_g = 10.0
+    tau_hz_g = 0.60 * tau_ms_g
+    tau_ms_k07 = 10.0 * (0.7 ** -2.5)
+    tau_hz_k07 = 0.60 * tau_ms_k07
+    o2_lag_earth = 4.0
+
+    beta_fast = 0.90
+    gamma_fast = 1.0 / math.sqrt(1.0 - beta_fast * beta_fast)
+    ke_ratio_fast = gamma_fast - 1.0
+    proton_rest_gev = 0.938272
+    ism_proton_gev = ke_ratio_fast * proton_rest_gev
+    disk_diam_ly = 1.0e5
+    m31_dist_ly = 2.5e6
+    beta_slow = 0.01
+
+    n_det_med = jp["unconditioned"]["n_det_p16_50_84"][1]
+    mw_equiv_low = 1.0e10
+    mw_equiv_high = 1.0e11
+
+    return {
+        "resource_cycle_window": {
+            "g10_tau_hz_gyr": tau_hz_g,
+            "g10_post_o2_window_gyr": max(0.0, tau_hz_g - o2_lag_earth),
+            "k07_tau_ms_gyr": tau_ms_k07,
+            "k07_tau_hz_gyr": tau_hz_k07,
+            "k07_post_o2_window_gyr": max(0.0, tau_hz_k07 - o2_lag_earth),
+        },
+        "exomoons": {
+            "confirmed_temperate_rocky_in_nasa_ps": 0,
+            "zahnle_catling_min_mass_earth": 0.50,
+            "zahnle_catling_min_radius_earth": 0.80,
+        },
+        "relativistic_and_intergalactic": {
+            "beta_fast": beta_fast,
+            "gamma_fast": gamma_fast,
+            "specific_ke_over_c2": ke_ratio_fast,
+            "ism_proton_ke_gev": ism_proton_gev,
+            "mw_disk_cross_fast_kyr": (disk_diam_ly / beta_fast) / 1.0e3,
+            "mw_disk_cross_slow_0p01c_myr": (disk_diam_ly / beta_slow) / 1.0e6,
+            "intergalactic_2p5mly_fast_myr": (m31_dist_ly / beta_fast) / 1.0e6,
+            "intergalactic_2p5mly_slow_0p01c_myr": (m31_dist_ly / beta_slow) / 1.0e6,
+        },
+        "cosmic_scaling": {
+            "mw_uncond_n_det_median": n_det_med,
+            "mw_c95_limit": 3.00,
+            "mw_equiv_range": [mw_equiv_low, mw_equiv_high],
+            "universe_concurrent_at_n_det_med": [mw_equiv_low * n_det_med, mw_equiv_high * n_det_med],
+            "universe_concurrent_at_1_per_mw": [mw_equiv_low, mw_equiv_high],
+        },
+    }
+
+
 def explore_open_bounds(t_grid: np.ndarray) -> dict:
     """Quantify the three explicit open bounds and structural sensitivity checks."""
     radial_matrix = []
@@ -929,6 +990,8 @@ def explore_open_bounds(t_grid: np.ndarray) -> dict:
         for r_b in (1.0e-7, 1.0e-6, 1.0e-5, 1.0e-4, 1.0e-3)
     ]
 
+    jp = hypothesis_joint_posterior()
+
     return {
         "bound1_radial": radial_matrix,
         "bound1_salaris_io": {
@@ -956,5 +1019,6 @@ def explore_open_bounds(t_grid: np.ndarray) -> dict:
         "bound3_seti_benchmarks": seti_upper_bound_limits(),
         "bound3_rate_degeneracy": rate_degeneracy,
         "bound_imf_horizon": imf_horizon_sensitivity(),
-        "joint_posterior": hypothesis_joint_posterior(),
+        "joint_posterior": jp,
+        "extension_bounds": physical_extension_bounds(joint=jp),
     }

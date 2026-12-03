@@ -274,11 +274,25 @@ def run_checks() -> bool:
     assert hz_g["period_range_d"] == [160.0, 640.0] and hz_g["frac_ssto_abc_full_bracket"][0] > 0.15
     jp = ob["joint_posterior"]
     assert 0.15 < jp["prior_violating_c95_frac"] < 0.30
+    ext = ob["extension_bounds"]
+    assert math.isclose(ext["resource_cycle_window"]["g10_tau_hz_gyr"], 6.0)
+    assert math.isclose(ext["resource_cycle_window"]["g10_post_o2_window_gyr"], 2.0)
+    assert 14.5 < ext["resource_cycle_window"]["k07_tau_hz_gyr"] < 14.8
+    assert ext["exomoons"]["confirmed_temperate_rocky_in_nasa_ps"] == 0
+    assert 2.29 < ext["relativistic_and_intergalactic"]["gamma_fast"] < 2.30
+    assert ext["relativistic_and_intergalactic"]["specific_ke_over_c2"] > 1.29
+    assert 1.20 < ext["relativistic_and_intergalactic"]["ism_proton_ke_gev"] < 1.23
+    assert math.isclose(ext["relativistic_and_intergalactic"]["mw_disk_cross_slow_0p01c_myr"], 10.0)
+    assert ext["relativistic_and_intergalactic"]["intergalactic_2p5mly_slow_0p01c_myr"] > 240.0
+    assert ext["cosmic_scaling"]["universe_concurrent_at_n_det_med"][0] > 1.0e9
     print(
         f"  [ok] [OPEN BOUNDS & AUDIT] 17/18 radial peaks in 6.5-8.1kpc (Salaris GCS[2,3)={b2_mh['frac_above_zcrit']*100:.1f}%); "
         f"Goldilocks NASA={tw_cmp['frac_ssto_goldilocks']*100:.1f}% vs Hsu={tw_cmp['hsu_64d_small_two_sided_goldilocks']*100:.1f}%; "
         f"0.25dex rocky={ob['bound2_mr_scatter']['hsu_64d_rocky_scatter_0p25']*100:.1f}%; "
-        f"Joint MC C95-pruned={jp['prior_violating_c95_frac']*100:.1f}%: PASS"
+        f"Joint MC C95-pruned={jp['prior_violating_c95_frac']*100:.1f}%; "
+        f"Ext(0.9c KE={ext['relativistic_and_intergalactic']['specific_ke_over_c2']:.2f}c^2, "
+        f"K0.7 t_HZ={ext['resource_cycle_window']['k07_tau_hz_gyr']:.2f}Gyr, "
+        f"Univ>={ext['cosmic_scaling']['universe_concurrent_at_n_det_med'][0]:.2e}): PASS"
     )
     passes += 1
 
