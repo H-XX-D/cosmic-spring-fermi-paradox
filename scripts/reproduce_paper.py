@@ -516,7 +516,8 @@ def main() -> int:
     ax_r.plot(r_mids, per_star, "o-", color="tab:purple", lw=2.0, label="Per-Star Habitability (MD14 Uniform)")
     ax_r.plot(r_mids, [rio["rel_per_star_vs_solar"] for rio in radial_io], "o--", color="tab:purple", alpha=0.65, lw=1.7, label="Per-Star Habitability (Inside-Out SFH)")
     ax_r.plot(r_mids, ring_yld, "D-", color="darkorange", lw=2.2, label="Ring Yield (MD14 Uniform)")
-    ax_r.plot(r_mids, [rio["rel_ring_yield_vs_solar"] for rio in radial_io], "D--", color="firebrick", lw=1.9, label="Ring Yield (Inside-Out SFH, Peak 1.29x)")
+    io_peak_max = max(rio["rel_ring_yield_vs_solar"] for rio in radial_io)
+    ax_r.plot(r_mids, [rio["rel_ring_yield_vs_solar"] for rio in radial_io], "D--", color="firebrick", lw=1.9, label=f"Ring Yield (Inside-Out SFH, Peak {io_peak_max:.2f}x)")
     ax_r.axvline(8.20, color="tab:green", ls=":", lw=1.6)
     ax_r.axhline(1.0, color="gray", ls="--", lw=1.0, alpha=0.6)
     ax_r.set_xlabel("Galactocentric Radius $R_{\\mathrm{Gal}}$ (kpc)")
@@ -606,7 +607,8 @@ def main() -> int:
     ax_r.set_ylabel("Cumulative Emergence Fraction")
     ax_r.set_xlim(0, 25)
     ax_r.set_ylim(0, 1.05)
-    ax_r.set_title("Biological Clock Uncertainty Span (15.7%--79.8%)")
+    bio_cums = [r["cum_today"] * 100.0 for r in bio_rows]
+    ax_r.set_title(f"Biological Clock Uncertainty Span ({min(bio_cums):.1f}%--{max(bio_cums):.1f}%)")
     ax_r.grid(True, alpha=0.25)
     ax_r.legend(loc="lower right", fontsize=7.0)
     fig.tight_layout()
@@ -616,12 +618,13 @@ def main() -> int:
     # 7. LaTeX Table: Propulsion Stage/Fuel Bounds & Exponential Disk vs Uniform Tail Audit
     table_audit = os.path.join(paper_dir, "table_referee_audit.tex")
     ve_kero = 360.0 * csm.G0_M_S2
+    temp_by_name = {p["name"]: p["dv_leo_km_s"] * 1000.0 for p in nasa["temperate_small_planets"]}
     prop_rows = [
-        ("Earth", 9409.7),
-        ("TRAPPIST-1 e", 8216.0),
-        ("TOI-1452 b", 15399.0),
-        ("LHS 1140 b", 16283.0),
-        ("K2-18 b", 17235.0),
+        ("Earth", earth_ref["dv_leo"]),
+        ("TRAPPIST-1 e", temp_by_name["TRAPPIST-1 e"]),
+        ("TOI-1452 b", temp_by_name["TOI-1452 b"]),
+        ("LHS 1140 b", temp_by_name["LHS 1140 b"]),
+        ("K2-18 b", temp_by_name["K2-18 b"]),
     ]
     disk_rows = [(rd, csm.grimaldi_galactic_coverage(1.0, 1.0, rd)["geom_frac"], csm.grimaldi_exponential_disk_coverage(1.0, 1.0, rd)["geom_frac_exp"]) for rd in (500.0, 1000.0, 5000.0, 15000.0, 50000.0)]
     with open(table_audit, "w", encoding="utf-8") as f:
@@ -678,17 +681,7 @@ def main() -> int:
     ax_r.scatter([1.0], [1.0], s=85, marker="D", color="tab:green", edgecolor="black", zorder=7, label="Earth (1.0 R_E, 1.0 M_E)")
     # Exact SSTO dv_leo(M, R) == 11.14 km/s upper mass envelope
     r_curve = np.linspace(0.70, 1.85, 80)
-    m_ssto_curve = []
-    for rv in r_curve:
-        lo, hi = 0.05, 8.0
-        for _ in range(32):
-            mid = 0.5 * (lo + hi)
-            dv_k = (11.186 * math.sqrt(mid / float(rv))) / math.sqrt(2.0) + 1.500 * math.sqrt(mid / (float(rv) ** 2))
-            if dv_k <= 11.14:
-                lo = mid
-            else:
-                hi = mid
-        m_ssto_curve.append(0.5 * (lo + hi))
+    m_ssto_curve = [csm.ssto_mass_limit_for_radius(float(rv)) for rv in r_curve]
     ax_r.plot(r_curve, m_ssto_curve, "r--", lw=1.8, label="Chemical SSTO Ceiling (dv=11.14 km/s)")
     ax_r.axhline(0.50, color="navy", ls=":", lw=1.4, label="Atmospheric/Dynamo Floor (0.50 M_E)")
     ax_r.axvline(1.60, color="darkorange", ls="-.", lw=1.4, label="Fulton-Rogers Rocky Limit (1.6 R_E)")
@@ -718,21 +711,25 @@ def main() -> int:
         f.write(r"Open Bound / Check & Empirical / Parametric Subset & Primary Metric & Bracket / Span & Regime Impact \\" + "\n")
         f.write(r"\hline" + "\n")
         rad_full_21 = next(r for r in ob["bound1_radial"] if r["sfh_mode"] == "md14_uniform" and r["sample_cut"] == "full" and r["r_scale_kpc"] == 2.1)
-        rad_full_31 = next(r for r in ob["bound1_radial"] if r["sfh_mode"] == "md14_uniform" and r["sample_cut"] == "full" and r["r_scale_kpc"] == 3.1)
+        rad_md_outer = next(z for z in radial if z["key"] == "far_outer_disk")["rel_per_star_vs_solar"]
         rad_io_26 = next(r for r in ob["bound1_radial"] if r["sfh_mode"] == "empirical_inside_out" and r["sample_cut"] == "full" and r["r_scale_kpc"] == 2.6)
+        rad_rgb_26 = next(r for r in ob["bound1_radial"] if r["sfh_mode"] == "empirical_inside_out_rgb" and r["sample_cut"] == "full" and r["r_scale_kpc"] == 2.6)
+        rad_rgb_thin = next(r for r in ob["bound1_radial"] if r["sfh_mode"] == "empirical_inside_out_rgb" and r["sample_cut"] == "thin_disk_z_le_0p5" and r["r_scale_kpc"] == 2.6)
         rad_thin = next(r for r in ob["bound1_radial"] if r["sfh_mode"] == "md14_uniform" and r["sample_cut"] == "thin_disk_z_le_0p5" and r["r_scale_kpc"] == 2.6)
         rad_tight = next(r for r in ob["bound1_radial"] if r["sfh_mode"] == "md14_uniform" and r["sample_cut"] == "tight_age_err_le_1p5" and r["r_scale_kpc"] == 2.6)
+        n_rad_tot = len(ob["bound1_radial"])
+        n_rad_65_81 = sum(1 for r in ob["bound1_radial"] if r["peak_zone_key"] in ("mid_inner_disk", "solar_annulus"))
         f.write(
             f"1a. Radial $R_d$ \\& Cuts & APOGEE ($R_d=2.1$--$3.1$ kpc; $|Z|\\le 0.5$, $\\sigma_t\\le 1.5$) & "
-            f"Peak $r={rad_full_21['peak_r_mid_kpc']:.2f}$ kpc (17/18 in 6.5--8.1) & "
+            f"Peak $r={rad_full_21['peak_r_mid_kpc']:.2f}$ kpc ({n_rad_65_81}/{n_rad_tot} in 6.5--8.1) & "
             f"Peak/Outer: {rad_thin['peak_over_outer_ring']:.1f}$\\times$ / {rad_tight['peak_over_outer_ring']:.1f}$\\times$ & "
-            f"Inner ring shifts 5.15 kpc at $R_d=3.1$ IO thin \\\\\n"
+            f"RGB+Moe thin $|Z|\\le 0.5$ shifts {rad_rgb_thin['peak_r_mid_kpc']:.2f} kpc \\\\\n"
         )
         rad_io_mh = ob["bound1_salaris_io"]
         f.write(
-            f"1b. Inside-Out \\& Salaris $[M/H]$ & Empirical $n(t_b,R)$ \\& $[\\alpha/Fe]$ harmonization & "
-            f"Peak $6.51$ kpc ({rad_io_26['peak_rel_ring']:.2f}$\\times$; Salaris {rad_io_mh['peak_rel_ring']:.2f}$\\times$) & "
-            f"Outer Star: 1.77$\\times$ $\\to$ {rad_io_26['outer_rel_per_star']:.2f}$\\times$ (Sal {rad_io_mh['outer_rel_per_star']:.2f}$\\times$) & "
+            f"1b. Inside-Out, RGB \\& Moe+19 & $n(t_b,R)$, $W_{{\\mathrm{{RGB}}}}$+Moe+19, Salaris $[M/H]$ & "
+            f"Peak $6.51$ kpc (IO {rad_io_26['peak_rel_ring']:.2f}$\\times$, RGB+Moe {rad_rgb_26['peak_rel_ring']:.2f}$\\times$, Sal {rad_io_mh['peak_rel_ring']:.2f}$\\times$) & "
+            f"Outer Star: {rad_md_outer:.2f}$\\times$ $\\to$ {rad_rgb_26['outer_rel_per_star']:.2f}$\\times$ (Sal {rad_io_mh['outer_rel_per_star']:.2f}$\\times$) & "
             f"Peak holds; GCS [2,3) matches AP \\\\\n"
         )
         te = ob["bound2_nasa_teff"]
@@ -743,7 +740,7 @@ def main() -> int:
         gl = ob["bound2_gravity_loss_tw"]
         mr_sc = ob["bound2_mr_scatter"]
         f.write(
-            f"2a. NASA $T_{{\\mathrm{{eff}}}}$ \\& $T/W$ & FGK ($N={s_fgk['n']}$) vs M ($N={s_m['n']}$); rocky ($N=44/42$) & "
+            f"2a. NASA $T_{{\\mathrm{{eff}}}}$ \\& $T/W$ & FGK ($N={s_fgk['n']}$) vs M ($N={s_m['n']}$); rocky ($N={r_fgk['n']}/{r_m['n']}$) & "
             f"SSTO imp: {s_fgk['frac_ssto_impossible']*100:.1f}\\% vs {s_m['frac_ssto_impossible']*100:.1f}\\% & "
             f"Rocky: {r_fgk['frac_ssto_impossible']*100:.1f}\\% vs {r_m['frac_ssto_impossible']*100:.1f}\\% ($T/W$: {gl['rocky_ssto_imp_tw']*100:.1f}\\%) & "
             f"Temp. $N$: {t_fgk['n']} K / {t_m['n']} M (0 G-HZ) \\\\\n"
@@ -781,11 +778,12 @@ def main() -> int:
         wl10k_01 = sg_01["ceilings"]["Wlodarczyk+20 (10 kpc All, N=288,315, >=7.1e17 W)"]["f95_intrinsic_per_star"]
         pr_01 = sg_01["ceilings"]["Price+2020 (50 pc, N=1,327, >=2e12 W)"]["f95_intrinsic_per_star"]
         jp = ob["joint_posterior"]
+        iss_dm600 = ob["bound3_seti_benchmarks"]["iss_regimes"]["10kpc_midplane_dm600"]["dv_sb_hz"]
         f.write(
             f"3a. Gaia CW SETI \\& ISS & Wlodarczyk+20 ($N=1,513$ 50pc; $19,011$ 1kpc; $288,315$ 10kpc) & "
             f"95\\% Pois: $<{wl50_iso*100:.3f}\\%$ (50pc, $1/N=0.066\\%$) & "
             f"10kpc $f_{{95}}<{wl10k_iso*100:.4f}\\%$ ($f_{{\\mathrm{{det}}}}=0.01$: $<{wl10k_01*100:.3f}\\%$, Price $<{pr_01*100:.1f}\\%$) & "
-            f"ISS degrades $>\\text{{few hundred pc}}$ \\\\\n"
+            f"$\\Delta\\nu_{{sb}}={iss_dm600:.2f}$ Hz at DM=600; scintillates \\\\\n"
         )
         ps = jp["prior_sensitivity"]
         f.write(
@@ -804,12 +802,16 @@ def main() -> int:
     # Panel A: Bound 1 radial envelope + Empirical Inside-Out SFH
     ax_a = axes[0]
     cuts_meta = [
-        ("md14_uniform", "full", "MD14 Full |Z|<=2.0", "black", "-"),
-        ("md14_uniform", "thin_disk_z_le_0p5", "MD14 Thin |Z|<=0.5", "tab:blue", "--"),
-        ("empirical_inside_out", "full", "Inside-Out n(t_b,R)", "tab:red", "-."),
+        ("md14_uniform", "full", False, "MD14 Full |Z|<=2.0", "black", "-"),
+        ("md14_uniform", "thin_disk_z_le_0p5", False, "MD14 Thin |Z|<=0.5", "tab:blue", "--"),
+        ("empirical_inside_out", "full", False, "Inside-Out n(t_b,R)", "tab:red", "-."),
+        ("empirical_inside_out_rgb", "full", True, "Inside-Out RGB+Moe19", "tab:green", ":"),
     ]
-    for sfh_m, cut_key, lbl, col, ls in cuts_meta:
-        profs = {r_d: csm.compute_radial_ghz_profiles(t, r_scale_kpc=r_d, sample_cut=cut_key, sfh_mode=sfh_m) for r_d in (2.1, 2.6, 3.1)}
+    for sfh_m, cut_key, use_moe, lbl, col, ls in cuts_meta:
+        profs = {
+            r_d: csm.compute_radial_ghz_profiles(t, r_scale_kpc=r_d, sample_cut=cut_key, sfh_mode=sfh_m, moe_binary_corr=use_moe)
+            for r_d in (2.1, 2.6, 3.1)
+        }
         rmids = [z["r_mid_kpc"] for z in profs[2.6]]
         ymid = [z["rel_ring_yield_vs_solar"] for z in profs[2.6]]
         ylo = [min(profs[2.1][i]["rel_ring_yield_vs_solar"], profs[3.1][i]["rel_ring_yield_vs_solar"]) for i in range(len(rmids))]
@@ -970,8 +972,8 @@ def main() -> int:
     # Panel A: Branch A orbital escape fraction vs T_esc under competing hazards
     swp = sw["t_esc_sweep"]
     for s_key, lbl, col, ls in (
-        ("benign", "Benign (0.2%/1%/0.6% nat, res=1000y)", "tab:green", "-"),
-        ("ord_moderate", "Ord + Earth VEI-8/NEA (1%/13%/0.6%, res=400y)", "tab:blue", "-"),
+        ("benign", "Benign (0.05%/1%/0.6% nat, res=1000y)", "tab:green", "-"),
+        ("ord_moderate", "Ord + Earth VEI-8/NEA (0.1%/13%/0.6%, res=400y)", "tab:blue", "-"),
         ("ord_tight_res", "Ord + Tight Fossil + Earth Nat (res=200y)", "tab:orange", "-"),
         ("elevated_race", "Elevated Nuc+AI + Earth Nat (5%/25%/0.6%)", "tab:red", "-"),
         ("active_nat_10x", "Active Debris/Super-Volc 10x Nat (5.9%/cty, res=250y)", "tab:purple", "-."),

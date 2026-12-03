@@ -23,10 +23,19 @@ import json
 import math
 import os
 import re
+import sys
 import tarfile
 import urllib.parse
 import urllib.request
 import numpy as np
+
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(REPO_ROOT, "src"))
+from cosmic_spring_model import (  # noqa: E402
+    leo_delta_v_m_s,
+    multistage_payload_fraction,
+    otegi_mass_earth,
+)
 
 VIZIER_APOGEE_URL = (
     "https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?"
@@ -244,11 +253,7 @@ def parse_casagrande_gcs(tsv_path: str) -> dict:
 
 
 def _stage_payload(delta_v_m_s: float, n_stages: int) -> float:
-    r_stage = math.exp((delta_v_m_s / n_stages) / VE_HYDROLOX_M_S)
-    if STAGE_INERT_FRAC * r_stage >= 1.0:
-        return 0.0
-    per_stage = (1.0 - STAGE_INERT_FRAC * r_stage) / (r_stage * (1.0 - STAGE_INERT_FRAC))
-    return float(per_stage ** n_stages)
+    return multistage_payload_fraction(delta_v_m_s, n_stages)
 
 
 def _subset_launch_summary(sub: list[dict], earth_pay3: float) -> dict:
@@ -297,7 +302,7 @@ def parse_nasa_exoplanets(csv_path: str) -> dict:
             vesc = 11186.0 * math.sqrt(mass / rad)
             vorb = vesc / math.sqrt(2.0)
             grel = mass / (rad ** 2)
-            dv_leo = vorb + 1500.0 * math.sqrt(grel)
+            dv_leo = leo_delta_v_m_s(mass, rad)
             p1 = _stage_payload(dv_leo, 1)
             p3 = _stage_payload(dv_leo, 3)
             clean_all.append({
@@ -378,8 +383,7 @@ def _weighted_launch_metrics(
             masses = a_r * (rads ** b_r)
         else:
             masses = np.where(rads <= 1.6, a_r * (rads ** b_r), a_v * (rads ** b_v))
-        grel = masses / (rads ** 2)
-        dvs = (11186.0 * np.sqrt(masses / rads)) / math.sqrt(2.0) + 1500.0 * np.sqrt(grel)
+        dvs = np.array([leo_delta_v_m_s(float(mv), float(rv)) for mv, rv in zip(masses, rads)])
         p1 = np.array([_stage_payload(float(dv), 1) for dv in dvs])
         p3 = np.array([_stage_payload(float(dv), 3) for dv in dvs])
         return dvs, p1, p3
@@ -389,11 +393,11 @@ def _weighted_launch_metrics(
     # 7-point Gauss-Hermite quadrature for intrinsic planet-to-planet M(R) scatter (0.25 dex)
     gh_x, gh_w = np.polynomial.hermite.hermgauss(7)
     gh_w_norm = gh_w / math.sqrt(math.pi)
-    base_m = np.where(rads <= 1.6 if not pure_rocky else np.ones_like(rads, dtype=bool), 0.90 * (rads ** 3.45), 1.74 * (rads ** 1.58))
+    base_m = np.array([otegi_mass_earth(float(rv), pure_rocky=pure_rocky) for rv in rads])
     scatter_ssto = np.zeros_like(rads)
     for x_k, w_k in zip(gh_x, gh_w_norm):
         m_k = base_m * (10.0 ** (math.sqrt(2.0) * 0.25 * float(x_k)))
-        dv_k = (11186.0 * np.sqrt(m_k / rads)) / math.sqrt(2.0) + 1500.0 * np.sqrt(m_k / (rads ** 2))
+        dv_k = np.array([leo_delta_v_m_s(float(mv), float(rv)) for mv, rv in zip(m_k, rads)])
         p1_k = np.array([_stage_payload(float(dv), 1) for dv in dv_k])
         scatter_ssto += float(w_k) * (p1_k == 0.0)
 
@@ -632,7 +636,7 @@ def parse_hsu2019_fgk(tar_path: str) -> dict:
     ) -> tuple[float, float, float, float]:
         """Return (f_ssto_imp, f_below_earth_pay3, f_below_3pct_pay3, f_two_sided_rocky_ssto_ok)."""
         rs = np.linspace(rlo, rhi, 25)
-        m_rock = 0.90 * (rs ** 3.45)
+        m_rock = np.array([otegi_mass_earth(float(rv), pure_rocky=True) for rv in rs])
         m_vol = 1.74 * (rs ** 1.58)
         if sigma_log10m > 0.0:
             # 7-point Gauss-Hermite quadrature for intrinsic planet-to-planet scatter
@@ -643,7 +647,7 @@ def parse_hsu2019_fgk(tar_path: str) -> dict:
             rocky_mask = (rs <= 1.6) if not pure_rocky else np.ones_like(rs, dtype=bool)
             for x_k, w_k in zip(gh_x, gh_w_norm):
                 m_k = base_m * (10.0 ** (math.sqrt(2.0) * sigma_log10m * float(x_k)))
-                dvs_k = (11186.0 * np.sqrt(m_k / rs)) / math.sqrt(2.0) + 1500.0 * np.sqrt(m_k / (rs ** 2))
+                dvs_k = np.array([leo_delta_v_m_s(float(mv), float(rv)) for mv, rv in zip(m_k, rs)])
                 p1_k = np.array([_stage_payload(float(dv), 1) for dv in dvs_k])
                 p3_k = np.array([_stage_payload(float(dv), 3) for dv in dvs_k])
                 f_ssto_acc += float(w_k) * float(np.mean(p1_k == 0.0))
@@ -654,8 +658,8 @@ def parse_hsu2019_fgk(tar_path: str) -> dict:
         if smooth_blend and not pure_rocky:
             # Smooth compositional mixture across Rogers (2015) / Fulton+2017 transition 1.4-1.8 R_E
             w_rock = np.clip((1.8 - rs) / 0.4, 0.0, 1.0)
-            dv_r = (11186.0 * np.sqrt(m_rock / rs)) / math.sqrt(2.0) + 1500.0 * np.sqrt(m_rock / (rs ** 2))
-            dv_v = (11186.0 * np.sqrt(m_vol / rs)) / math.sqrt(2.0) + 1500.0 * np.sqrt(m_vol / (rs ** 2))
+            dv_r = np.array([leo_delta_v_m_s(float(mv), float(rv)) for mv, rv in zip(m_rock, rs)])
+            dv_v = np.array([leo_delta_v_m_s(float(mv), float(rv)) for mv, rv in zip(m_vol, rs)])
             p1_r = np.array([_stage_payload(float(dv), 1) for dv in dv_r])
             p1_v = np.array([_stage_payload(float(dv), 1) for dv in dv_v])
             p3_r = np.array([_stage_payload(float(dv), 3) for dv in dv_r])
@@ -667,7 +671,7 @@ def parse_hsu2019_fgk(tar_path: str) -> dict:
             return f_ssto, f_e3, f_3p, f_gold
 
         masses = np.where(pure_rocky | (rs <= 1.6), m_rock, m_vol)
-        dvs = (11186.0 * np.sqrt(masses / rs)) / math.sqrt(2.0) + 1500.0 * np.sqrt(masses / (rs ** 2))
+        dvs = np.array([leo_delta_v_m_s(float(mv), float(rv)) for mv, rv in zip(masses, rs)])
         p1s = np.array([_stage_payload(float(dv), 1) for dv in dvs])
         p3s = np.array([_stage_payload(float(dv), 3) for dv in dvs])
         rocky_mask = (rs <= 1.6) if not pure_rocky else np.ones_like(rs, dtype=bool)

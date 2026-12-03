@@ -229,7 +229,7 @@ def run_checks() -> bool:
     lnm_ch = np.log(m_ch)
     mean_m_ch = float(np.trapezoid(m_ch * xi_ch, lnm_ch))
     f_gk_ch = float(np.trapezoid(xi_ch * ((m_ch >= 0.50) & (m_ch <= 1.25)), lnm_ch))
-    assert 0.35 < mean_m_ch < 0.45 and 0.14 < f_gk_ch < 0.20
+    assert 0.55 < mean_m_ch < 0.65 and 0.14 < f_gk_ch < 0.20
     t60 = np.linspace(0.1, 60.0, 1200)
     imf_gk = csm.imf_weighted_emergence_curve(t60, f_mdwarf_surv=0.0, loeb_persistent=False)
     imf_loeb_off = csm.imf_weighted_emergence_curve(t60, f_mdwarf_surv=0.0, loeb_persistent=True)
@@ -249,11 +249,15 @@ def run_checks() -> bool:
     # 14. Open Bounds & Methodological Pushback Verification
     total += 1
     ob = csm.explore_open_bounds(t)
-    assert len(ob["bound1_radial"]) == 18
+    assert len(ob["bound1_radial"]) == 27
     in_65_81 = sum(1 for r in ob["bound1_radial"] if r["peak_zone_key"] in ("mid_inner_disk", "solar_annulus"))
-    assert in_65_81 == 17
+    assert in_65_81 == 23
     io_26 = next(r for r in ob["bound1_radial"] if r["sfh_mode"] == "empirical_inside_out" and r["sample_cut"] == "full" and r["r_scale_kpc"] == 2.6)
+    rgb_26 = next(r for r in ob["bound1_radial"] if r["sfh_mode"] == "empirical_inside_out_rgb" and r["sample_cut"] == "full" and r["r_scale_kpc"] == 2.6)
     assert io_26["outer_rel_per_star"] < 0.70 and io_26["peak_zone_key"] == "mid_inner_disk"
+    assert rgb_26["outer_rel_per_star"] < 0.55 and rgb_26["peak_zone_key"] == "mid_inner_disk"
+    iss_reg = ob["bound3_seti_benchmarks"]["iss_regimes"]
+    assert iss_reg["10kpc_midplane_dm600"]["dv_sb_hz"] < 0.10 and iss_reg["galcenter_extreme_dm1800"]["dv_sb_hz"] > 0.50
     teff = ob["bound2_nasa_teff"]
     assert teff["small_fgk_teff_ge_4000k"]["frac_ssto_impossible"] > teff["small_mdwarf_teff_lt_4000k"]["frac_ssto_impossible"]
     assert teff["temperate_fgk_teff_ge_4000k"]["n"] == 1 and teff["temperate_mdwarf_teff_lt_4000k"]["n"] == 10
@@ -297,10 +301,10 @@ def run_checks() -> bool:
     assert ext["relativistic_and_intergalactic"]["intergalactic_2p5mly_slow_0p01c_myr"] > 240.0
     assert ext["cosmic_scaling"]["universe_concurrent_at_cond_intrinsic_med"][0] > 1.0e9
     print(
-        f"  [ok] [OPEN BOUNDS & AUDIT] 17/18 radial peaks in 6.5-8.1kpc (Salaris GCS[2,3)={b2_mh['frac_above_zcrit']*100:.1f}%); "
+        f"  [ok] [OPEN BOUNDS & AUDIT] 23/27 radial peaks in 6.5-8.1kpc (RGB+Moe outer={rgb_26['outer_rel_per_star']:.2f}x, peak={rgb_26['peak_rel_ring']:.2f}x; Salaris GCS[2,3)={b2_mh['frac_above_zcrit']*100:.1f}%); "
         f"Goldilocks NASA={tw_cmp['frac_ssto_goldilocks']*100:.1f}% vs Hsu={tw_cmp['hsu_64d_small_two_sided_goldilocks']*100:.1f}%; "
         f"0.25dex rocky={ob['bound2_mr_scatter']['hsu_64d_rocky_scatter_0p25']*100:.1f}%; "
-        f"Joint MC C95-pruned={jp['prior_violating_c95_frac']*100:.1f}%; "
+        f"Joint MC C95-pruned={jp['prior_violating_c95_frac']*100:.1f}% (Copernican={psens['copernican_optimistic']['prior_violating_c95_frac']*100:.1f}%); "
         f"Ext(0.9c KE={ext['relativistic_and_intergalactic']['specific_ke_over_c2']:.2f}c^2, "
         f"K0.7 t_HZ={ext['resource_cycle_window']['k07_tau_hz_gyr']:.2f}Gyr, "
         f"CondActMed={ext['cosmic_scaling']['mw_cond_n_active_intrinsic_median']:.3f}, "
@@ -320,6 +324,7 @@ def run_checks() -> bool:
         assert math.isclose(rm["tau_prec_a_yr"], (1.0 - rm["p_esc_a"]) / lam_stop, rel_tol=1e-9)
         assert rm["n_conc_quiet_plat_1myr"] > 20.0
     by_key = {r["key"]: r for r in regs}
+    assert math.isclose(by_key["ord_baseline"]["p_nuc_100"], 0.001, rel_tol=1e-9)
     assert by_key["benign_fast"]["p_esc_a"] > by_key["ord_baseline"]["p_esc_a"] > by_key["ord_tight_fossil"]["p_esc_a"] > by_key["heavy_gravity_climb"]["p_esc_a"]
     assert by_key["active_debris_volcanic"]["p_nat_100"] > 0.05 and by_key["active_debris_volcanic"]["p_esc_a"] < 0.12
     assert by_key["kessler_flare_congested"]["p_esc_a"] < 0.06 and by_key["kessler_flare_congested"]["p_plat_a"] > 0.70
@@ -353,15 +358,46 @@ def run_checks() -> bool:
     assert 0.45 < bt["frac_binaries_inside_47au"] < 0.55
     assert 0.84 < bt["system_weighted_survival_frac"] < 0.88
     assert bt["system_weighted_survival_bracket"][0] < bt["system_weighted_survival_frac"] < bt["system_weighted_survival_bracket"][1]
+    assert bt["moe19_feh_survival"]["feh_minus_0p44_outer"] < bt["moe19_feh_survival"]["feh_0p0_solar"] < bt["moe19_feh_survival"]["feh_plus_0p5_inner"]
     assert mm["c_over_o_gt_1_upper_frac"] <= 0.002 and math.isclose(mm["mgsi_earthlike_1_to_2_frac"] + mm["mgsi_quartz_rich_lt_1_frac"], 1.0)
     assert 0.07 < sf["prob_x700_250yr"] < 0.09 and 0.11 < sf["prob_x1000_800yr"] < 0.14
     assert sf["expected_x700_hits_1myr"] > 300.0 and af["moon_obliquity_stability"]["status"] == "secondary_debated_climate_factor"
     print(
         f"  [ok] [BINARY, Mg/Si & SUPERFLARES] Raghavan/Kraus <47AU={bt['frac_binaries_inside_47au']*100:.1f}% "
-        f"(sys surv={bt['system_weighted_survival_frac']*100:.1f}% [{bt['system_weighted_survival_bracket'][0]*100:.1f}--{bt['system_weighted_survival_bracket'][1]*100:.1f}%]); "
-        f"Brewer17 Mg/Si<1={mm['mgsi_quartz_rich_lt_1_frac']*100:.0f}% (C/O>1<={mm['c_over_o_gt_1_upper_frac']*100:.2f}%); "
+        f"(sys surv={bt['system_weighted_survival_frac']*100:.1f}%, Moe19 -0.44..+0.5={bt['moe19_feh_survival']['feh_minus_0p44_outer']*100:.1f}--{bt['moe19_feh_survival']['feh_plus_0p5_inner']*100:.1f}%); "
+        f"Brewer17 Mg/Si<1={mm['mgsi_quartz_rich_lt_1_frac']*100:.0f}%; "
         f"Okamoto21 X700/800y={sf['prob_x700_800yr']*100:.1f}% ({sf['expected_x700_hits_1myr']:.0f}/Myr): PASS"
     )
+    passes += 1
+
+    # 17. Anti-Drift Regression Guard: LaTeX Manuscript & README vs Live Model
+    total += 1
+    repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    with open(os.path.join(repo_root, "paper", "cosmic_spring_fermi_paradox.tex"), "r", encoding="utf-8") as ft:
+        tex_txt = ft.read()
+    with open(os.path.join(repo_root, "README.md"), "r", encoding="utf-8") as fr:
+        readme_txt = fr.read()
+    expected_tokens = [
+        f"{mean_m_ch:.3f}\\,M_\\odot",
+        f"{f_gk_ch*100:.1f}\\%",
+        f"{jp['prior_violating_c95_frac']*100:.1f}\\%",
+        f"{psens['copernican_optimistic']['prior_violating_c95_frac']*100:.1f}\\%",
+        f"{by_key['ord_baseline']['p_esc_a']*100:.1f}\\%",
+        f"{by_key['kessler_flare_congested']['p_esc_a']*100:.1f}\\%",
+        f"{rgb_26['peak_rel_ring']:.2f}\\times",
+    ]
+    for tok in expected_tokens:
+        assert tok in tex_txt, f"Missing live token {tok} in paper/cosmic_spring_fermi_paradox.tex"
+    readme_tokens = [
+        f"{mean_m_ch:.3f}",
+        f"{f_gk_ch*100:.1f}%",
+        f"{jp['prior_violating_c95_frac']*100:.1f}%",
+        f"{psens['copernican_optimistic']['prior_violating_c95_frac']*100:.1f}%",
+        f"{by_key['kessler_flare_congested']['p_esc_a']*100:.1f}%",
+    ]
+    for tok in readme_tokens:
+        assert tok in readme_txt, f"Missing live token {tok} in README.md"
+    print(f"  [ok] [MANUSCRIPT SYNC GUARD] Verified {len(expected_tokens)} LaTeX & {len(readme_tokens)} README live invariants: PASS")
     passes += 1
 
     print("=" * 80)
