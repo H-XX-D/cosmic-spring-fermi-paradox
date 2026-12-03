@@ -299,7 +299,12 @@ def run_checks() -> bool:
     assert 1.20 < ext["relativistic_and_intergalactic"]["ism_proton_ke_gev"] < 1.23
     assert math.isclose(ext["relativistic_and_intergalactic"]["mw_disk_cross_slow_0p01c_myr"], 10.0)
     assert ext["relativistic_and_intergalactic"]["intergalactic_2p5mly_slow_0p01c_myr"] > 240.0
-    assert ext["cosmic_scaling"]["universe_concurrent_at_cond_intrinsic_med"][0] > 1.0e9
+    cs = ext["cosmic_scaling"]
+    assert 2.5e8 < cs["rho_star_chabrier_z0_msun_mpc3"] < 3.5e8
+    assert 5.0e8 < cs["n_mw_equiv_lightcone_cosmic_spring"] < 1.5e9
+    assert 4.0e10 < cs["n_mw_equiv_particle_horizon_t0"] < 7.0e10
+    assert 2.0e8 < cs["universe_lightcone_active_med_p16_p84"][0] < 4.5e8
+    assert 1.5e10 < cs["universe_spacelike_t0_active_med_p16_p84"][0] < 3.0e10
     print(
         f"  [ok] [OPEN BOUNDS & AUDIT] 23/27 radial peaks in 6.5-8.1kpc (RGB+Moe outer={rgb_26['outer_rel_per_star']:.2f}x, peak={rgb_26['peak_rel_ring']:.2f}x; Salaris GCS[2,3)={b2_mh['frac_above_zcrit']*100:.1f}%); "
         f"Goldilocks NASA={tw_cmp['frac_ssto_goldilocks']*100:.1f}% vs Hsu={tw_cmp['hsu_64d_small_two_sided_goldilocks']*100:.1f}%; "
@@ -307,8 +312,8 @@ def run_checks() -> bool:
         f"Joint MC C95-pruned={jp['prior_violating_c95_frac']*100:.1f}% (Copernican={psens['copernican_optimistic']['prior_violating_c95_frac']*100:.1f}%); "
         f"Ext(0.9c KE={ext['relativistic_and_intergalactic']['specific_ke_over_c2']:.2f}c^2, "
         f"K0.7 t_HZ={ext['resource_cycle_window']['k07_tau_hz_gyr']:.2f}Gyr, "
-        f"CondActMed={ext['cosmic_scaling']['mw_cond_n_active_intrinsic_median']:.3f}, "
-        f"Univ>={ext['cosmic_scaling']['universe_concurrent_at_cond_intrinsic_med'][0]:.2e}): PASS"
+        f"CondActMed={cs['mw_cond_n_active_intrinsic_median']:.3f}, "
+        f"LightCone={cs['universe_lightcone_active_med_p16_p84'][0]:.2e}, SpacelikeT0={cs['universe_spacelike_t0_active_med_p16_p84'][0]:.2e}): PASS"
     )
     passes += 1
 
@@ -385,6 +390,8 @@ def run_checks() -> bool:
         f"{by_key['ord_baseline']['p_esc_a']*100:.1f}\\%",
         f"{by_key['kessler_flare_congested']['p_esc_a']*100:.1f}\\%",
         f"{rgb_26['peak_rel_ring']:.2f}\\times",
+        f"{cs['mw_cond_n_active_intrinsic_median']:.3f}",
+        f"{cs['universe_lightcone_active_med_p16_p84'][0]/1e8:.2f}\\times 10^8",
     ]
     for tok in expected_tokens:
         assert tok in tex_txt, f"Missing live token {tok} in paper/cosmic_spring_fermi_paradox.tex"

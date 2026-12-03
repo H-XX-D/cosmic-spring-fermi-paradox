@@ -1027,10 +1027,42 @@ def physical_extension_bounds(joint: dict | None = None) -> dict:
     m31_dist_ly = 2.5e6
     beta_slow = 0.01
 
-    n_active_cond_med = jp["conditioned_null_c95"]["n_active_intrinsic_p16_50_84"][1]
+    n_act_16, n_active_cond_med, n_act_84 = jp["conditioned_null_c95"]["n_active_intrinsic_p16_50_84"]
     n_det_cond_med = jp["conditioned_null_c95"]["n_det_p16_50_84"][1]
-    mw_equiv_low = 1.0e10
-    mw_equiv_high = 1.0e11
+
+    # Exact flat-LambdaCDM Chabrier (0.63 * psi_MD14, return R=0.41) stellar-mass scaling
+    # separating unobservable t_0=13.8 Gyr particle horizon vs causal past light cone (z<=8).
+    t_cos_grid = np.linspace(0.1, 25.0, 500)
+    ap_md_cos = compute_emergence_curve(t_cos_grid, z_source="apogee_gaia", sfh_mode="madau_dickinson", lgrb_survival_5gyr=0.50)
+    c_over_h0_mpc = 299792.458 / 67.4
+    zs = np.linspace(0.0, 8.0, 801)
+    dz = float(zs[1] - zs[0])
+    ez = np.sqrt(OMEGA_M * ((1.0 + zs) ** 3) + OMEGA_L)
+    chi = np.concatenate([[0.0], np.cumsum(0.5 * (1.0 / ez[:-1] + 1.0 / ez[1:]) * dz)]) * c_over_h0_mpc
+
+    def _t_of_z(zv: float) -> float:
+        a = 1.0 / (1.0 + zv)
+        return math.asinh(math.sqrt(OMEGA_L / OMEGA_M) * (a ** 1.5)) / (1.5 * H0_GYR_INV * math.sqrt(OMEGA_L))
+
+    t_z = np.array([_t_of_z(float(zv)) for zv in zs])
+    psi_z = np.array([psi_madau_dickinson(1.0 + float(zv)) for zv in zs])
+    dt_gyr = np.abs(np.diff(t_z))
+    psi_mid = 0.5 * (psi_z[:-1] + psi_z[1:])
+    m_step = 0.63 * psi_mid * dt_gyr * 1.0e9 * (1.0 - 0.41)
+    rho_at_z = np.zeros_like(zs)
+    rho_at_z[:-1] = np.cumsum(m_step[::-1])[::-1]
+
+    dvc_dz = 4.0 * math.pi * (chi ** 2) * (c_over_h0_mpc / ez)
+    em_ratio = np.array([float(np.interp(tz, t_cos_grid, ap_md_cos["rate_norm"])) / ap_md_cos["rate_today"] for tz in t_z])
+
+    z_hi = np.geomspace(8.0, 1089.0, 400)
+    chi_ph = float(chi[-1]) + float(np.trapezoid(1.0 / np.sqrt(OMEGA_M * ((1.0 + z_hi) ** 3) + OMEGA_L), z_hi)) * c_over_h0_mpc
+    v_ph = (4.0 / 3.0) * math.pi * (chi_ph ** 3)
+    mw_mstar = 6.08e10  # Licquia & Newman (2015) Milky Way stellar mass
+    rho0_chabrier = float(rho_at_z[0])
+    n_mw_particle_horizon = v_ph * (rho0_chabrier / mw_mstar)
+    n_mw_lightcone_raw = float(np.trapezoid(dvc_dz * (rho_at_z / mw_mstar), zs))
+    n_mw_lightcone_cs = float(np.trapezoid(dvc_dz * (rho_at_z / mw_mstar) * em_ratio, zs))
 
     return {
         "resource_cycle_window": {
@@ -1056,12 +1088,25 @@ def physical_extension_bounds(joint: dict | None = None) -> dict:
             "intergalactic_2p5mly_slow_0p01c_myr": (m31_dist_ly / beta_slow) / 1.0e6,
         },
         "cosmic_scaling": {
+            "mw_cond_n_active_intrinsic_p16_50_84": [n_act_16, n_active_cond_med, n_act_84],
             "mw_cond_n_active_intrinsic_median": n_active_cond_med,
             "mw_cond_n_det_median": n_det_cond_med,
             "mw_c95_limit": 3.00,
-            "mw_equiv_range": [mw_equiv_low, mw_equiv_high],
-            "universe_concurrent_at_cond_intrinsic_med": [mw_equiv_low * n_active_cond_med, mw_equiv_high * n_active_cond_med],
-            "universe_concurrent_at_1_per_mw": [mw_equiv_low, mw_equiv_high],
+            "rho_star_chabrier_z0_msun_mpc3": rho0_chabrier,
+            "particle_horizon_gpc": chi_ph / 1.0e3,
+            "n_mw_equiv_particle_horizon_t0": n_mw_particle_horizon,
+            "n_mw_equiv_lightcone_raw_z8": n_mw_lightcone_raw,
+            "n_mw_equiv_lightcone_cosmic_spring": n_mw_lightcone_cs,
+            "universe_lightcone_active_med_p16_p84": [
+                n_mw_lightcone_cs * n_active_cond_med,
+                n_mw_lightcone_cs * n_act_16,
+                n_mw_lightcone_cs * n_act_84,
+            ],
+            "universe_spacelike_t0_active_med_p16_p84": [
+                n_mw_particle_horizon * n_active_cond_med,
+                n_mw_particle_horizon * n_act_16,
+                n_mw_particle_horizon * n_act_84,
+            ],
         },
     }
 
